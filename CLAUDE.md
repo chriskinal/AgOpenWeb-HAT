@@ -154,10 +154,12 @@ The Teensy firmware is not being rewritten and nothing is ported back to it.
   are written to disk as they arrive (`Server::uploadRoute`, up to 256 MB): the daemon locks its
   memory, so a package must not be held in it.
   Releases come from `.github/workflows/release.yml`: a tag vX.Y.Z makes release vX.Y.Z; a
-  nightly, checked hourly, replaces the `nightly` pre-release when main moved or AgOpenWeb has a
-  newer numbered release, as X.Y.Z-nightly.DATE.RUN, X.Y.Z the project version in CMakeLists.txt
-  (the next release: move it after each one). Both carry AgOpenWeb's latest numbered release
-  (vX.Y.Z, `deploy/agopenweb-latest`) as it is when they run, never its Beta. Each has the `.aowpkg`, the `.tar.gz` and SHA256SUMS. A
+  nightly, checked hourly, replaces the `nightly` pre-release when main moved or AgOpenWeb published
+  a new build, as X.Y.Z-nightly.DATE.RUN, X.Y.Z the project version in CMakeLists.txt
+  (the next release: move it after each one). A tagged release carries AgOpenWeb's latest numbered
+  release (vX.Y.Z, `deploy/agopenweb-latest`), never its Beta; the nightly carries the freshest
+  AgOpenWeb, the most recently published of its Beta and numbered releases
+  (`agopenweb-latest --fresh`). Each takes it as it is when it runs. Each has the `.aowpkg`, the `.tar.gz` and SHA256SUMS. A
   tagged release also fails unless AgIsoStack++'s pin is upstream's HEAD (a nightly warns).
   Per-unit daemon options live in `/etc/aow-hat/daemon.env`, not in the service unit.
 - **Scope:** port every v26 firmware function the HAT hardware supports, web UI included
@@ -205,7 +207,7 @@ c++ -std=c++17 -Wall -Wextra -Icore/include -Ihal/include core/src/*.cpp tests/t
 # builds kept in the Docker volume aow-hat-build). Needs OrbStack (or Docker Desktop) running.
 deploy/dev.sh test                          # build + ctest, incremental
 deploy/dev.sh package --version 0.3.0-rc.2 --agopenweb latest  # signed .aowpkg + .tar.gz into dist/ (the release key),
-                                            # with AgOpenWeb's latest numbered release (or beta; leave --agopenweb out for the HAT software alone)
+                                            # with AgOpenWeb's latest numbered release (fresh: as the nightly; beta; leave --agopenweb out for the HAT software alone)
 deploy/dev.sh install dist/aow-hat-0.3.0-rc.2-linux-arm64.aowpkg   # to the dev CM4's update page
 deploy/dev.sh shell                         # builds are in /build/main there, e.g. /build/main/aow-hatd
 # VS Code: "Reopen in Container" uses the same image and volume; clangd sees the Linux headers.

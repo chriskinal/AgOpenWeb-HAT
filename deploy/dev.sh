@@ -8,9 +8,10 @@
 #   deploy/dev.sh build                      configure and build (incremental)
 #   deploy/dev.sh test                       build, then ctest
 #   deploy/dev.sh package --version X.Y.Z    signed .aowpkg and .tar.gz into dist/
-#       [--agopenweb FILE|latest|beta]       with AgOpenWeb in it: its linux-arm64 tarball, or
-#                                            download AgOpenWeb's latest numbered release (as
-#                                            release.yml does) or its Beta (needs gh)
+#       [--agopenweb FILE|latest|fresh|beta] with AgOpenWeb in it: its linux-arm64 tarball, or
+#                                            download AgOpenWeb's latest numbered release (as a
+#                                            tagged release has), the newer of that and its Beta
+#                                            (as the nightly has) or its Beta (needs gh)
 #   deploy/dev.sh install FILE [HOST]        upload a .aowpkg to HOST's update page and follow it
 #   deploy/dev.sh shell                      a shell in the container
 #
@@ -63,11 +64,12 @@ case "$cmd" in
     args=()
     while [ $# -gt 0 ]; do
       if [ "$1" = --agopenweb ]; then
-        app="${2:?--agopenweb FILE|latest|beta}"
+        app="${2:?--agopenweb FILE|latest|fresh|beta}"
         shift 2
-        if [ "$app" = latest ] || [ "$app" = beta ]; then
+        if [ "$app" = latest ] || [ "$app" = fresh ] || [ "$app" = beta ]; then
           tag=beta
           [ "$app" = latest ] && tag=$("$REPO/deploy/agopenweb-latest")
+          [ "$app" = fresh ] && tag=$("$REPO/deploy/agopenweb-latest" --fresh)
           echo "AgOpenWeb $tag"
           app="$REPO/dist/agopenweb-linux-arm64.tar.gz"
           gh release download "$tag" -R AgOpenGPS-Official/AgOpenWeb -p agopenweb-linux-arm64.tar.gz -O "$app" --clobber
