@@ -14,7 +14,8 @@
 // 75 °C, with "low V" and "slowed" in amber for a minute after the Pi's firmware reported
 // under-voltage or throttling; counts, times and the firmware's record since boot in the tooltip.
 // alert() and confirm() are the in-page uiAlert/uiConfirm (/dialog.js), which work in an AgOpenWeb
-// web card.
+// web card. The telemetry WebSocket takes its frames as ArrayBuffers, not Blobs: Chrome holds a
+// Blob's memory outside the JavaScript heap, so at 100 Hz an open page grew to GBs in days.
 
 // TouchFriendlyHomePage.h
 // Home page optimized for touchscreen tablets
@@ -135,6 +136,8 @@ const char TOUCH_FRIENDLY_HOME_PAGE[] PROGMEM = R"rawliteral(
             
             try {
                 ws = new WebSocket(wsUrl);
+                // AOW HAT: 100 Hz binary frames; as Blobs (the default) Chrome's memory grows by GBs in days.
+                ws.binaryType = 'arraybuffer';
                 
                 ws.onopen = function() {
                     console.log('WebSocket connected');
