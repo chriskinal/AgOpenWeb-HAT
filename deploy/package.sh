@@ -67,7 +67,7 @@ dtc -@ -q -I dts -O dtb -o "$B/aow-hat.dtbo" "$REPO/boards/hat/aow-hat-overlay.d
 install -m 0755 "$HERE/install.sh" "$HERE/aow-hatctl" "$HERE/aow-keymon.py" "$HERE/aow-hat-update" "$HERE/aow-hat-app-tree" \
   "$HERE/aow-hostname" "$B/"
 install -m 0644 "$HERE/aow-hatd.service" "$HERE/aow-linkd.service" "$HERE/aow-keymon.service" "$HERE/aow-hat-update.service" \
-  "$HERE/80-aow-hat-can.rules" "$HERE/config.txt.hat" "$HERE/update-key.pem" "$B/"
+  "$HERE/80-aow-hat-can.rules" "$HERE/99-aow-hat-wifi.conf" "$HERE/config.txt.hat" "$HERE/update-key.pem" "$B/"
 install -m 0644 "$HERE"/can-config/*.json "$B/can-config/"
 # The licences (LICENSE says which file is under which), and those of what is built in:
 # AgIsoStack++ and ArduinoJson in aow-hatd, SharpIsoTerm's gateway as aow-linkd.

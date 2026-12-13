@@ -90,6 +90,21 @@ install -d "$LIB"
 install -m 0755 "$HERE/aow-hostname" "$LIB/aow-hostname"
 [ -z "$hostname" ] || "$LIB/aow-hostname" "$hostname"
 
+# Wi-Fi power save off (issue #14): NetworkManager's setting keeps it off across reboots and
+# reconnects; iw turns it off now on a link that is already up, without dropping it. Nothing to
+# do on a unit with no Wi-Fi.
+if [ -d /etc/NetworkManager ]; then
+  install -d /etc/NetworkManager/conf.d
+  install -m 0644 "$HERE/99-aow-hat-wifi.conf" /etc/NetworkManager/conf.d/99-aow-hat-wifi.conf
+fi
+for w in /sys/class/net/*/wireless; do
+  [ -e "$w" ] || continue
+  dev="$(basename "$(dirname "$w")")"
+  if command -v iw >/dev/null; then
+    iw dev "$dev" set power_save off 2>/dev/null || echo "warning: could not turn power save off on $dev now; it is off after the next reboot" >&2
+  fi
+done
+
 if [ "$choice" = yes ]; then
   [ -x "$HERE/aow-hatd" ] || { echo "aow-hatd binary not found next to install.sh" >&2; exit 1; }
   install -m 0755 "$HERE/aow-hatd" /usr/local/bin/aow-hatd
