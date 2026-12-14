@@ -37,7 +37,7 @@ public:
 
 private:
     struct Profile {
-        std::string uuid, name, ssid, mode, band;
+        std::string uuid, name, ssid, mode, band, address;  // address: ipv4.addresses, without the /24
         int channel = 0;
         bool autoconnect = false;
     };

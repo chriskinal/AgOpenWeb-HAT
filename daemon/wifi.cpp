@@ -248,13 +248,15 @@ std::vector<WifiControl::Profile> WifiControl::profiles() {
         p.autoconnect = f[2] == "yes";
         p.name = f[3];
         std::string detail;
-        if (spawn({"nmcli", "-t", "-f", "802-11-wireless.ssid,802-11-wireless.mode,802-11-wireless.band,802-11-wireless.channel",
+        if (spawn({"nmcli", "-t", "-f", "802-11-wireless.ssid,802-11-wireless.mode,802-11-wireless.band,802-11-wireless.channel,ipv4.addresses",
                  "connection", "show", "uuid", p.uuid}, &detail) != 0)
             continue;
         p.ssid = wifi::field(detail, "802-11-wireless.ssid");
         p.mode = wifi::field(detail, "802-11-wireless.mode");
         p.band = wifi::field(detail, "802-11-wireless.band");
         p.channel = std::atoi(wifi::field(detail, "802-11-wireless.channel").c_str());
+        p.address = wifi::field(detail, "ipv4.addresses");
+        p.address = p.address.substr(0, p.address.find_first_of("/,"));
         out.push_back(p);
     }
     return out;
@@ -303,6 +305,7 @@ void WifiControl::refresh() {
                 s.apSsid = p.ssid;
                 s.apBand5 = p.band == "a";
                 s.apChannel = static_cast<uint8_t>(p.channel);
+                s.apAddress = p.address;
                 s.mode = p.autoconnect ? wifi::Mode::AccessPoint : wifi::Mode::Client;
             } else if (p.mode != "ap" && p.mode != "adhoc") {
                 s.known.push_back(p.ssid);
@@ -378,7 +381,7 @@ void WifiControl::carryOut(const Job& job) {
                 state_.fallbackActive = false;
             }
             finish("done", "Access point \"" + r.ssid + "\" is on. Tablets join it and open http://" +
-                               std::string(wifi::kApAddress) + ":5174 for AgOpenWeb");
+                               r.address + ":5174 for AgOpenWeb");
             return;
         }
         spawn(wifi::apAutoconnectArgs(false));

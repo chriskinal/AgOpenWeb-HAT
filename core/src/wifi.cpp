@@ -4,6 +4,7 @@
 #include "aow/wifi.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 
 namespace aow::wifi {
@@ -23,6 +24,18 @@ bool validChannel(bool band5, uint8_t channel) {
     return channel >= 1 && channel <= 11;
 }
 
+std::string apAddressError(const std::string& address) {
+    unsigned a[4];
+    char tail;
+    if (address.size() > 15 || address.find_first_not_of("0123456789.") != std::string::npos ||
+        std::sscanf(address.c_str(), "%3u.%3u.%3u.%3u%c", &a[0], &a[1], &a[2], &a[3], &tail) != 4 ||
+        a[0] > 255 || a[1] > 255 || a[2] > 255 || a[3] > 255)
+        return "The access point address must be four numbers from 0 to 255";
+    if (a[3] != kApHost) return "The access point address must end in .126";
+    if (a[0] == 0 || a[0] == 127 || a[0] > 223) return "The access point address must start with 1 to 223, not 127";
+    return "";
+}
+
 std::string requestError(const Request& r, bool passwordKnown, const std::string& country) {
     if (r.ssid.empty()) return "Enter the network name (SSID)";
     if (r.ssid.size() > 32) return "The network name is too long (at most 32 bytes)";
@@ -39,6 +52,8 @@ std::string requestError(const Request& r, bool passwordKnown, const std::string
             return r.band5 ? "5 GHz channel must be 36, 40, 44 or 48" : "2.4 GHz channel must be 1 to 11";
         if (r.band5 && (country.empty() || country == "00"))
             return "5 GHz needs the Wi-Fi country set on this unit (raspi-config); use 2.4 GHz";
+        const std::string e = apAddressError(r.address);
+        if (!e.empty()) return e;
     }
     return "";
 }
@@ -69,7 +84,7 @@ Args apProfileArgs(const Request& r, bool exists) {
         "802-11-wireless.band", r.band5 ? "a" : "bg",
         "802-11-wireless.channel", std::to_string(r.channel),
         "ipv4.method", "shared",  // NetworkManager's DHCP and DNS for the tablets (dnsmasq)
-        "ipv4.addresses", std::string(kApAddress) + "/" + std::to_string(kApPrefix),
+        "ipv4.addresses", r.address + "/" + std::to_string(kApPrefix),
         "ipv6.method", "disabled",
         // WPA2 with AES only, and no protected management frames: what the CM4's chip
         // (brcmfmac) does reliably as an access point, and what every tablet joins.

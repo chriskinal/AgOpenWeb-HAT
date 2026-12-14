@@ -104,6 +104,14 @@ for w in /sys/class/net/*/wireless; do
     iw dev "$dev" set power_save off 2>/dev/null || echo "warning: could not turn power save off on $dev now; it is off after the next reboot" >&2
   fi
 done
+# The access point moved from NetworkManager's 10.42.0.1 to 192.168.5.126, where an AiO board's
+# steer module was. A unit that saved it at the old address is moved; one set to another address
+# on the Network page keeps it. Takes effect the next time the access point comes up.
+if command -v nmcli >/dev/null &&
+   [ "$(nmcli -g ipv4.addresses connection show aow-ap 2>/dev/null)" = "10.42.0.1/24" ]; then
+  nmcli connection modify aow-ap ipv4.addresses 192.168.5.126/24 &&
+    echo "Access point moved to 192.168.5.126 (from 10.42.0.1); in use from its next start."
+fi
 
 if [ "$choice" = yes ]; then
   [ -x "$HERE/aow-hatd" ] || { echo "aow-hatd binary not found next to install.sh" >&2; exit 1; }

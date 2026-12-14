@@ -113,7 +113,8 @@ The Teensy firmware is not being rewritten and nothing is ported back to it.
   and off on the ISOBUS page (`/api/linkgateway`: `systemctl enable|disable --now`) or by the
   installer; nothing else restarts.
 - **Wi-Fi (Network page, `/api/wifi`):** client of known networks or the cab's access point
-  (`aow-ap`, 10.42.0.1), through nmcli on a thread of its own (`daemon/wifi.cpp`; arguments and
+  (`aow-ap`, 192.168.5.126 by default, where people look for an AiO's steer module; the Network page sets
+  the first three numbers, the last is fixed at 126), through nmcli on a thread of its own (`daemon/wifi.cpp`; arguments and
   checks in `core/wifi`, no shell). A failed switch goes back; in client mode the access point
   is the fallback 90 s after boot when no known network is found (`/etc/aow-hat/wifi.conf`).
   On the dev CM4 (2026-10-26) client to access point and back worked from the page (up in 6 s,

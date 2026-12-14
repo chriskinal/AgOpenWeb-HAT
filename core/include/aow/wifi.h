@@ -16,7 +16,10 @@ namespace aow::wifi {
 
 constexpr const char* kDevice = "wlan0";
 constexpr const char* kApProfile = "aow-ap";  // NetworkManager's name for the access point
-constexpr const char* kApAddress = "10.42.0.1";  // the unit on its own network; tablets get 10.42.0.x
+// The unit's address on its own network, a.b.c.126/24: the steer module's address on an AiO
+// board, where people have long looked for it. The page sets a.b.c; tablets get a.b.c.x.
+constexpr const char* kApDefaultAddress = "192.168.5.126";
+constexpr int kApHost = 126;
 constexpr int kApPrefix = 24;
 constexpr int kApPriority = 100;  // above any client network, so the access point wins at boot
 
@@ -31,6 +34,7 @@ struct Request {
     std::string ssid, password;
     bool band5 = false;   // access point: 5 GHz (needs the country set); else 2.4 GHz
     uint8_t channel = 6;  // access point
+    std::string address = kApDefaultAddress;  // access point: the unit's address, a.b.c.126
 };
 
 // "" if the request can be carried out, else why not, for the page. passwordKnown: there is a
@@ -39,6 +43,10 @@ std::string requestError(const Request& r, bool passwordKnown, const std::string
 
 // The channels offered: 2.4 GHz 1-11 (allowed everywhere), 5 GHz 36-48 (no radar detection).
 bool validChannel(bool band5, uint8_t channel);
+
+// The access point's address: "" if it can be used, else why not. Four numbers, the last 126,
+// the first 1-223 and not 127 (a unicast address off the loopback).
+std::string apAddressError(const std::string& address);
 
 // The default access point name for a unit with this hostname: "AgOpenWeb-<host>".
 std::string defaultApSsid(const std::string& hostname);
@@ -61,7 +69,7 @@ struct State {
     std::string ssid, ip;
     // The access point's profile.
     bool apExists = false, apBand5 = false;
-    std::string apSsid;
+    std::string apSsid, apAddress;  // apAddress: "" if the profile has none
     uint8_t apChannel = 6;
     std::vector<std::string> known;  // the client networks the unit knows, by SSID
     std::string country, hostname;

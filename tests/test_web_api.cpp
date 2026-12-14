@@ -330,11 +330,6 @@ int main() {
     CHECK(request(s, port, "GET /api/restart HTTP/1.1\r\n\r\n").rfind("HTTP/1.1 405", 0) == 0 && b.restarts == 0);
     CHECK(parse(post(s, port, "/api/restart", ""))["status"] == "restarting" && b.restarts == 1);
 
-    // Network: GET gives the first up address as four numbers; POST explains, changes nothing.
-    d = parse(request(s, port, "GET /api/network/config HTTP/1.1\r\n\r\n"));
-    CHECK(d["ip"].size() == 4 && d["ip"][0] == 127);
-    CHECK(parse(post(s, port, "/api/network/config", R"({"ip":[10,0,0]})"))["status"] == "error");
-
     // CAN: the pages, settings in the firmware's field names, duplicate bus names refused.
     CHECK(request(s, port, "GET /can HTTP/1.1\r\n\r\n").find("/api/can/info") != std::string::npos);
     CHECK(request(s, port, "GET /can/upload HTTP/1.1\r\n\r\n").find("/api/can/config/upload") != std::string::npos);
@@ -453,7 +448,7 @@ int main() {
     b.wifiNear = {{"Dry-Kreek", "WPA2", 71}};
     d = parse(request(s, port, "GET /api/wifi HTTP/1.1\r\n\r\n"));
     CHECK(d["available"] == true && d["mode"] == "client" && d["ssid"] == "Dry-Kreek" && d["ip"] == "192.168.4.217");
-    CHECK(d["ap"]["exists"] == false && d["ap"]["ssid"] == "AgOpenWeb-agopenweb" && d["ap"]["address"] == "10.42.0.1");
+    CHECK(d["ap"]["exists"] == false && d["ap"]["ssid"] == "AgOpenWeb-agopenweb" && d["ap"]["address"] == "192.168.5.126");
     CHECK(d["ap"]["band"] == "2.4" && d["ap"]["channel"] == 6 && d["job"] == "idle");
     CHECK(d["known"][0] == "Dry-Kreek" && d["seen"][0]["signal"] == 71 && d["seen"][0]["security"] == "WPA2");
     r0 = post(s, port, "/api/wifi", R"({"mode":"ap","ssid":"AgOpenWeb-cab"})");
@@ -465,16 +460,28 @@ int main() {
     CHECK(parse(post(s, port, "/api/wifi", R"({"mode":"ap","ssid":"AgOpenWeb-cab","password":"tractor123","band":"5","channel":40})"))["status"] == "switching");
     CHECK(b.wifiReq.mode == wifi::Mode::AccessPoint && b.wifiReq.band5 && b.wifiReq.channel == 40 && b.wifiActivate);
     CHECK(parse(post(s, port, "/api/wifi", R"({"mode":"ap","ssid":"AgOpenWeb-cab","password":"tractor123","activate":false})"))["status"] == "saving");
-    CHECK(!b.wifiActivate && !b.wifiReq.band5 && b.wifiReq.channel == 6);
+    CHECK(!b.wifiActivate && !b.wifiReq.band5 && b.wifiReq.channel == 6 && b.wifiReq.address == "192.168.5.126");
+    // The access point's address: given, refused, kept from the profile when left out, and shown.
+    CHECK(parse(post(s, port, "/api/wifi", R"({"mode":"ap","ssid":"AgOpenWeb-cab","password":"tractor123","address":"10.0.7.126","activate":false})"))["status"] == "saving");
+    CHECK(b.wifiReq.address == "10.0.7.126");
+    r0 = post(s, port, "/api/wifi", R"({"mode":"ap","ssid":"AgOpenWeb-cab","password":"tractor123","address":"10.0.7.1"})");
+    CHECK(r0.find(" 400 ") != std::string::npos && parse(r0)["message"] == "The access point address must end in .126");
+    b.wifiSt.apExists = true;
+    b.wifiSt.apAddress = "10.0.7.126";
+    CHECK(parse(request(s, port, "GET /api/wifi HTTP/1.1\r\n\r\n"))["ap"]["address"] == "10.0.7.126");
+    CHECK(parse(post(s, port, "/api/wifi", R"({"mode":"ap","ssid":"AgOpenWeb-cab","activate":false})"))["status"] == "saving");
+    CHECK(b.wifiReq.address == "10.0.7.126");
+    b.wifiSt.apExists = false;
+    b.wifiSt.apAddress = "";
     CHECK(parse(post(s, port, "/api/wifi", R"({"mode":"client","ssid":"Dry-Kreek"})"))["status"] == "switching");
-    CHECK(b.wifiReq.mode == wifi::Mode::Client && b.wifiReq.password.empty() && b.wifiSwitches == 3);
+    CHECK(b.wifiReq.mode == wifi::Mode::Client && b.wifiReq.password.empty() && b.wifiSwitches == 5);
     CHECK(parse(post(s, port, "/api/wifi", R"({"fallback":false})"))["status"] == "saved" && !b.wifiSt.fallback);
-    CHECK(b.wifiFallbacks == 1 && b.wifiSwitches == 3);
+    CHECK(b.wifiFallbacks == 1 && b.wifiSwitches == 5);
     d = parse(post(s, port, "/api/wifi", R"({"hostname":"Bad Name"})"));
     CHECK(d["status"] == "error" && d["message"] == "Use only lowercase letters, digits and hyphens");
     CHECK(parse(post(s, port, "/api/wifi", R"({"hostname":"tractor-2"})"))["status"] == "saved");
     CHECK(parse(request(s, port, "GET /api/wifi HTTP/1.1\r\n\r\n"))["hostname"] == "tractor-2");
-    CHECK(b.wifiSwitches == 3 && b.wifiFallbacks == 1);
+    CHECK(b.wifiSwitches == 5 && b.wifiFallbacks == 1);
     r = request(s, port, "GET /network HTTP/1.1\r\n\r\n");
     CHECK(r.find("hostSave()") != std::string::npos && r.find("Unit name") != std::string::npos);
 

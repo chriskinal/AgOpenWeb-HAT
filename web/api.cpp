@@ -455,7 +455,8 @@ Response linkGatewaySwitch(Backend& b, const Request& r) {
 // AOW HAT: the Network page's Wi-Fi section. GET: the state; POST {"hostname": "name"} (the
 // unit's name on the network), {"fallback": bool}, or a switch:
 // {"mode": "client", "ssid", "password"} or {"mode": "ap", "ssid", "password", "band": "2.4"|"5",
-// "channel", "activate": false to save the access point without switching to it}.
+// "channel", "address": "a.b.c.126", "activate": false to save the access point without
+// switching to it}.
 Response wifiConfig(Backend& b, const Request& r) {
     wifi::State st;
     const bool have = b.wifiState(st);
@@ -475,7 +476,7 @@ Response wifiConfig(Backend& b, const Request& r) {
         ap["ssid"] = st.apExists ? st.apSsid : wifi::defaultApSsid(st.hostname);
         ap["band"] = st.apBand5 ? "5" : "2.4";
         ap["channel"] = st.apChannel ? st.apChannel : 6;
-        ap["address"] = wifi::kApAddress;
+        ap["address"] = st.apAddress.empty() ? std::string(wifi::kApDefaultAddress) : st.apAddress;
         JsonArray known = doc["known"].to<JsonArray>();
         for (const auto& k : st.known) known.add(k);
         JsonArray seen = doc["seen"].to<JsonArray>();
@@ -518,27 +519,11 @@ Response wifiConfig(Backend& b, const Request& r) {
     q.band5 = std::string(doc["band"] | "2.4") == "5";
     const int channel = doc["channel"].is<int>() ? doc["channel"].as<int>() : (q.band5 ? 36 : 6);
     q.channel = static_cast<uint8_t>(channel >= 0 && channel <= 255 ? channel : 0);  // 0: refused
+    q.address = doc["address"] | (st.apAddress.empty() ? std::string(wifi::kApDefaultAddress) : st.apAddress);
     const bool activate = doc["activate"] | true;
     if (!b.setWifi(q, activate, err)) return refused();
     LOG_NOTICE(Network, "Wi-Fi: %s \"%s\" from the Network page", !activate ? "saving access point" : q.mode == wifi::Mode::AccessPoint ? "switching to access point" : "joining", q.ssid.c_str());
     return Response::json(activate ? R"({"status":"switching"})" : R"({"status":"saving"})");
-}
-
-Response networkConfig(Backend& b, const Request& r) {
-    if (r.method == "GET") {
-        JsonDocument doc;
-        JsonArray ip = doc["ip"].to<JsonArray>();
-        for (const auto& i : b.interfaces()) {
-            if (!i.up || i.ip.empty()) continue;
-            unsigned a[4];
-            if (std::sscanf(i.ip.c_str(), "%u.%u.%u.%u", &a[0], &a[1], &a[2], &a[3]) == 4)
-                for (unsigned v : a) ip.add(v);
-            break;
-        }
-        return Response::json(toString(doc));
-    }
-    if (r.method != "POST") return methodNotAllowed();
-    return Response::json(R"({"status":"error","error":"On the HAT the CM4's network is set up in the operating system (Wi-Fi and Ethernet settings), not here. The HAT talks to AgOpenWeb on the same machine, so it needs no address of its own."})");
 }
 
 Response canConfig(Backend& b, const Request& r) {
@@ -785,7 +770,6 @@ void addRoutes(Server& server, Backend& b, const char* version) {
     server.route("/api/eventlogger/config", [&b](const Request& r) { return eventLogger(b, r); });
     server.route("/api/logs/data", [](const Request&) { return logData(); });
     server.route("/api/device/settings", [&b](const Request& r) { return deviceSettings(b, r); });
-    server.route("/api/network/config", [&b](const Request& r) { return networkConfig(b, r); });
     server.route("/api/wifi", [&b](const Request& r) { return wifiConfig(b, r); });
 }
 

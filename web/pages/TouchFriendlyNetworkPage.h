@@ -6,9 +6,11 @@
 // Like most Arduino code, portions of this are based on other open source Arduino code with a compatiable license.
 
 // AOW HAT: copied from Firmware_Teensy_AiO_26 v26.5.5 web_pages/TouchFriendlyNetworkPage.h.
-// HAT changes: the IP form is the firmware's (the API reports that the OS manages the address);
-// a Wi-Fi card is added (/api/wifi): the CM4 as a client of known networks or as the cab's
-// access point, the fallback to the access point after boot, and the networks in range; and a
+// HAT changes: the firmware's IP form (a.b.c.126) is the access point's address, in the Wi-Fi
+// card's access point section (client mode takes its address from the network's DHCP); the
+// Apply Changes button and the reboot note went with it. The Wi-Fi card is added (/api/wifi): the
+// CM4 as a client of known networks or as the cab's access point, the fallback to the access
+// point after boot, and the networks in range; and a
 // card for the unit's hostname, its name on the network (http://NAME.local/), on the same API.
 // The firmware's alert() and confirm() are uiAlert/uiConfirm (/dialog.js), which work in an
 // AgOpenWeb web card.
@@ -56,14 +58,14 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
             display: flex;
             align-items: center;
             justify-content: center;
-            margin: 20px 0;
+            margin: 10px 0;
             font-size: 20px;
         }
         
         .ip-input-group input[type="number"] {
-            width: 70px;
-            padding: 15px;
-            margin: 0 5px;
+            width: 64px;
+            padding: 14px 4px;
+            margin: 0 4px;
             font-size: 20px;
             text-align: center;
             border: 2px solid #bdc3c7;
@@ -85,29 +87,15 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
         
         .fixed-octet {
             display: inline-block;
-            min-width: 70px;
+            min-width: 64px;
             text-align: center;
             font-weight: 600;
             color: #3498db;
         }
         
-        .help-box {
-            background: #ecf0f1;
-            padding: 15px;
-            border-radius: 8px;
-            margin: 20px 0;
-            text-align: center;
-        }
-        
-        .help-box p {
-            margin: 5px 0;
-            font-size: 16px;
-            color: #7f8c8d;
-        }
-        
         .nav-buttons {
             display: grid;
-            grid-template-columns: 1fr 1fr 1fr;
+            grid-template-columns: 1fr 1fr;
             gap: 15px;
             margin-bottom: 20px;
         }
@@ -141,58 +129,6 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
         .wifi-msg.failed { color: #e74c3c; } .wifi-msg.done { color: #27ae60; }
     </style>
     <script>
-        function saveIPSettings() {
-            const octet1 = parseInt(document.getElementById('octet1').value);
-            const octet2 = parseInt(document.getElementById('octet2').value);
-            const octet3 = parseInt(document.getElementById('octet3').value);
-            
-            if (octet1 < 0 || octet1 > 255 || octet2 < 0 || octet2 > 255 || octet3 < 0 || octet3 > 255) {
-                uiAlert('Invalid IP address. Each octet must be between 0 and 255.');
-                return false;
-            }
-            
-            // Show saving status
-            document.getElementById('status').innerHTML = 
-                '<div class="status">Saving network settings...</div>';
-            
-            const formData = {
-                ip: [octet1, octet2, octet3, 126]
-            };
-            
-            fetch('/api/network/config', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(formData)
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.status === 'ok') {
-                    document.getElementById('status').innerHTML = 
-                        '<div class="status success">Settings saved! Click Reboot to apply.</div>';
-                    setTimeout(() => {
-                        document.getElementById('status').innerHTML = '';
-                    }, 5000);
-                } else {
-                    document.getElementById('status').innerHTML = 
-                        '<div class="status error">Error saving settings: ' + data.error + '</div>';
-                    setTimeout(() => {
-                        document.getElementById('status').innerHTML = '';
-                    }, 5000);
-                }
-            })
-            .catch((error) => {
-                document.getElementById('status').innerHTML = 
-                    '<div class="status error">Error: ' + error + '</div>';
-                setTimeout(() => {
-                    document.getElementById('status').innerHTML = '';
-                }, 5000);
-            });
-            
-            return false;
-        }
-        
         async function rebootSystem() {
             if (await uiConfirm('Are you sure you want to reboot? The system will be unavailable for a moment.', 'Reboot')) {
                 document.getElementById('status').innerHTML = 
@@ -226,20 +162,6 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
         }
         
         function loadSettings() {
-            // Load IP configuration
-            fetch('/api/network/config')
-            .then(response => response.json())
-            .then(data => {
-                if (data.ip && data.ip.length >= 3) {
-                    document.getElementById('octet1').value = data.ip[0];
-                    document.getElementById('octet2').value = data.ip[1];
-                    document.getElementById('octet3').value = data.ip[2];
-                }
-            })
-            .catch((error) => {
-                console.error('Error loading settings:', error);
-            });
-            
             // Load current status
             fetch('/api/status')
             .then(response => response.json())
@@ -349,9 +271,9 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
                 wifiChannels();
                 document.getElementById('wifiChannel').value = d.ap.channel;
                 document.getElementById('wifiFallback').checked = d.fallback;
-                document.getElementById('wifiApHint').textContent = 'Tablets join it and open http://' + d.ap.address +
-                    ':5174 for AgOpenWeb, or http://' + d.ap.address + '/network for this page.' +
-                    (d.country && d.country !== '00' ? ' Wi-Fi country: ' + d.country + '.' : ' The Wi-Fi country is not set, so only 2.4 GHz.');
+                const oct = d.ap.address.split('.');
+                for (let i = 0; i < 3; ++i) document.getElementById('octet' + (i + 1)).value = oct[i];
+                wifiApHint();
                 wifiShowMode(d.mode);
             }
             document.getElementById('wifiSaveAp').style.display = wifiMode === 'ap' && d.mode === 'client' ? '' : 'none';
@@ -374,17 +296,30 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
                 })
                 .catch(e => { const msg = document.getElementById('wifiMsg'); msg.textContent = 'Error: ' + e; msg.className = 'wifi-msg failed'; });
         }
+        // The access point's address: the three numbers on the page, then .126 (the steer module's
+        // address on an AiO board).
+        function wifiApAddress() {
+            return [1, 2, 3].map(i => String(parseInt(document.getElementById('octet' + i).value))).join('.') + '.126';
+        }
+        function wifiApHint() {
+            if (!wifiLast) return;
+            const a = wifiApAddress();
+            document.getElementById('wifiApHint').textContent = 'Tablets join it and open http://' + a +
+                ':5174 for AgOpenWeb, or http://' + a + '/network for this page.' +
+                (wifiLast.country && wifiLast.country !== '00' ? ' Wi-Fi country: ' + wifiLast.country + '.' : ' The Wi-Fi country is not set, so only 2.4 GHz.');
+        }
         function wifiApBody(activate) {
             return { mode: 'ap', ssid: document.getElementById('wifiApSsid').value.trim(),
                      password: document.getElementById('wifiApPassword').value,
                      band: document.getElementById('wifiBand').value,
-                     channel: parseInt(document.getElementById('wifiChannel').value), activate: activate };
+                     channel: parseInt(document.getElementById('wifiChannel').value),
+                     address: wifiApAddress(), activate: activate };
         }
         async function wifiSwitch() {
             let body, where;
             if (wifiMode === 'ap') {
                 body = wifiApBody(true);
-                where = 'join the Wi-Fi "' + body.ssid + '" on this device, then open http://' + wifiLast.ap.address + '/network';
+                where = 'join the Wi-Fi "' + body.ssid + '" on this device, then open http://' + body.address + '/network';
             } else {
                 const pick = document.getElementById('wifiNetwork').value;
                 body = { mode: 'client', ssid: pick === '' ? document.getElementById('wifiOther').value.trim() : pick,
@@ -416,9 +351,6 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
                     onclick="window.location.href='/'">
                 Back to Home
             </button>
-            <button type="button" class="touch-button" onclick="saveIPSettings()">
-                Apply Changes
-            </button>
             <button type="button" class="touch-button reboot-btn" onclick="rebootSystem()">
                 Reboot
             </button>
@@ -431,26 +363,7 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
                 <span>IP: <span id="currentIP">Loading...</span></span>
                 <span>Speed: <span id="linkSpeed">--</span> Mbps</span>
             </div>
-            
-            <form onsubmit="return false;">
-                <div class="form-group">
-                    <label style="text-align: center; display: block; margin-bottom: 10px;">
-                        Configure IP Address
-                    </label>
-                    <div class="ip-input-group">
-                        <input type="number" id="octet1" min="0" max="255" required>
-                        <span>.</span>
-                        <input type="number" id="octet2" min="0" max="255" required>
-                        <span>.</span>
-                        <input type="number" id="octet3" min="0" max="255" required>
-                        <span>.</span>
-                        <span class="fixed-octet">126</span>
-                    </div>
-                    <div class="help-text" style="text-align: center;">
-                        The last octet is fixed at 126 for the steer module
-                    </div>
-                </div>
-            </form>
+
         </div>
         
         <div class="card wifi-card">
@@ -500,6 +413,17 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
                 </select>
                 <label for="wifiChannel">Channel</label>
                 <select id="wifiChannel"></select>
+                <label>Address</label>
+                <div class="ip-input-group">
+                    <input type="number" id="octet1" min="1" max="223" value="192" oninput="wifiApHint()">
+                    <span>.</span>
+                    <input type="number" id="octet2" min="0" max="255" value="168" oninput="wifiApHint()">
+                    <span>.</span>
+                    <input type="number" id="octet3" min="0" max="255" value="5" oninput="wifiApHint()">
+                    <span>.</span>
+                    <span class="fixed-octet">126</span>
+                </div>
+                <div class="help-text">The last number is fixed at 126, the steer module's address on an AiO board. Tablets get an address on the same network.</div>
                 <div class="help-text" id="wifiApHint"></div>
             </div>
             <div class="wifi-buttons">
@@ -507,11 +431,6 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
                 <button type="button" class="touch-button" id="wifiSaveAp" style="background: #7f8c8d; display: none;" onclick="wifiSaveAp()">Save (no switch)</button>
             </div>
             <div class="wifi-msg" id="wifiMsg"></div>
-        </div>
-
-        <div class="help-box">
-            <p><strong>Note:</strong> After saving, you must reboot for the new IP to take effect.</p>
-            <p>The network will be briefly unavailable during reboot.</p>
         </div>
     </div>
 </body>

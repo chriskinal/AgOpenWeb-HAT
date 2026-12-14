@@ -53,10 +53,28 @@ int main() {
     CHECK(!requestError(r, false, "").empty());
     r.channel = 52;  // radar detection: not offered
     CHECK(!requestError(r, false, "US").empty());
-    // A client may join an open network, and its channel is not looked at.
+    // The access point's address: a.b.c.126, unicast, off the loopback.
+    CHECK(Request{}.address == "192.168.5.126");
+    CHECK(apAddressError("192.168.5.126").empty());
+    CHECK(apAddressError("10.0.0.126").empty());
+    CHECK(apAddressError("192.168.5.1") == "The access point address must end in .126");
+    CHECK(!apAddressError("127.0.0.126").empty());
+    CHECK(!apAddressError("0.1.2.126").empty());
+    CHECK(!apAddressError("224.1.2.126").empty());
+    CHECK(!apAddressError("192.168.256.126").empty());
+    CHECK(!apAddressError("192.168.5").empty());
+    CHECK(!apAddressError("192.168.5.126.1").empty());
+    CHECK(!apAddressError(" 192.168.5.126").empty());
+    CHECK(!apAddressError("192.168.5.126x").empty());
+    CHECK(!apAddressError("").empty());
+    r = ap;
+    r.address = "192.168.5.1";
+    CHECK(requestError(r, false, "US") == "The access point address must end in .126");
+    // A client may join an open network, and its channel and address are not looked at.
     Request client;
     client.ssid = "Dry-Kreek";
     client.channel = 0;
+    client.address = "";
     CHECK(requestError(client, false, "00").empty());
 
     CHECK(defaultApSsid("agopenweb") == "AgOpenWeb-agopenweb");
@@ -84,7 +102,12 @@ int main() {
     CHECK(has(a, "ifname", "wlan0") && has(a, "802-11-wireless.mode", "ap") && has(a, "802-11-wireless.ssid", "AgOpenWeb-cab"));
     CHECK(has(a, "connection.autoconnect", "no") && has(a, "connection.autoconnect-priority", "100"));
     CHECK(has(a, "802-11-wireless.band", "bg") && has(a, "802-11-wireless.channel", "6"));
-    CHECK(has(a, "ipv4.method", "shared") && has(a, "ipv4.addresses", "10.42.0.1/24"));
+    CHECK(has(a, "ipv4.method", "shared") && has(a, "ipv4.addresses", "192.168.5.126/24"));
+    {
+        Request moved = ap;
+        moved.address = "10.0.7.126";
+        CHECK(has(apProfileArgs(moved, true), "ipv4.addresses", "10.0.7.126/24"));
+    }
     CHECK(has(a, "wifi-sec.key-mgmt", "wpa-psk") && has(a, "wifi-sec.psk", "tractor123") && has(a, "wifi-sec.pmf", "disable"));
     r = ap;
     r.password = "";
