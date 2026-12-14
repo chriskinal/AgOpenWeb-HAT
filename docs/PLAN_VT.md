@@ -100,7 +100,8 @@ our own protocol, not GVRET; hello, heartbeat, bus status, the 1 s silence rule)
 
 The Wi-Fi bench (2026-10-24, SharpIsoTerm `docs/RESULTS.md`) found two `aow-hatd` bugs,
 fixed in 0.2.23 (8bb10f1): the stack's transmit queue lost frames with two producers (upstream
-#656, PR #793 carried as `third_party/agisostack-patches/pr793-transmit-queue.patch`), and the
+#656, PR #793 carried as `third_party/agisostack-patches/pr793-transmit-queue.patch` until it was
+merged upstream 2026-11-22; dropped with the pin at 9dfa34c on 2026-12-14), and the
 VT client dropped a terminal whose upload ran past 10 s (`tests/isobus_vt_probe.py` step 7).
 
 A third, fixed in 0.2.27 (2026-10-25): now and then `aow-hatd` sent a transfer's request-to-send

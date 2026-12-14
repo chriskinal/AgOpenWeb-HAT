@@ -79,7 +79,7 @@ public:
     std::uint8_t get_number_of_physical_soft_keys() const override { return 6; }
     std::uint16_t get_data_mask_area_size_x_pixels() const override { return 480; }
     std::uint16_t get_data_mask_area_size_y_pixels() const override { return 480; }
-    void suspend_working_set(std::shared_ptr<WorkingSet>) override {}
+    void suspend_working_set(std::shared_ptr<WorkingSet>, std::uint8_t, std::uint16_t, std::uint16_t, std::uint8_t) override {}
     void handle_unexpected_working_set_shutdown(std::shared_ptr<WorkingSet>, UnexpectedShutdownReason) override {}
     // No input is ever open for edit here, so there is nothing for an ESC to abort.
     std::uint16_t abort_input(std::shared_ptr<WorkingSet>) override { return isobus::NULL_OBJECT_ID; }
