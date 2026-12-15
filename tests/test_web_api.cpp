@@ -87,6 +87,17 @@ struct FakeBackend : Backend {
         return true;
     }
     bool setWifiFallback(bool on, std::string&) override { wifiSt.fallback = on; ++wifiFallbacks; return true; }
+    eth::State ethSt;
+    eth::Request ethReq;
+    int ethChanges = 0;
+    bool ethernetState(eth::State& st) override { st = ethSt; return true; }
+    bool setEthernet(const eth::Request& q, std::string& err) override {
+        err = eth::requestError(q, wifiSt.apAddress.empty() ? wifi::kApDefaultAddress : wifiSt.apAddress, "");
+        if (!err.empty()) return false;
+        ethReq = q;
+        ++ethChanges;
+        return true;
+    }
     CpuHealth cpu;
     CpuHealth cpuHealth() override { return cpu; }
     bool setHostname(const std::string& name, std::string& err) override {
@@ -484,6 +495,31 @@ int main() {
     CHECK(b.wifiSwitches == 5 && b.wifiFallbacks == 1);
     r = request(s, port, "GET /network HTTP/1.1\r\n\r\n");
     CHECK(r.find("hostSave()") != std::string::npos && r.find("Unit name") != std::string::npos);
+    CHECK(r.find("/api/ethernet") != std::string::npos && r.find("Module network") != std::string::npos);
+
+    // Ethernet: the state, client, the module network (its own subnet), what is refused.
+    b.ethSt.available = true;
+    b.ethSt.carrier = true;
+    b.ethSt.connected = true;
+    b.ethSt.ip = "169.254.12.7";
+    b.ethSt.speedMbps = 1000;
+    d = parse(request(s, port, "GET /api/ethernet HTTP/1.1\r\n\r\n"));
+    CHECK(d["available"] == true && d["mode"] == "client" && d["address"] == "192.168.6.126" && d["dhcp"] == false);
+    CHECK(d["carrier"] == true && d["ip"] == "169.254.12.7" && d["dhcpFirst"] == 200 && d["dhcpLast"] == 250 && d["job"] == "idle");
+    CHECK(d["speedMbps"] == 1000);
+    CHECK(parse(post(s, port, "/api/ethernet", R"({"mode":"client"})"))["status"] == "switching");
+    CHECK(b.ethReq.mode == eth::Mode::Client && b.ethChanges == 1);
+    CHECK(parse(post(s, port, "/api/ethernet", R"({"mode":"modules","dhcp":true})"))["status"] == "switching");
+    CHECK(b.ethReq.mode == eth::Mode::Modules && b.ethReq.address == "192.168.6.126" && b.ethReq.dhcp && b.ethChanges == 2);
+    r0 = post(s, port, "/api/ethernet", R"({"mode":"modules","address":"192.168.5.126"})");
+    CHECK(r0.find(" 400 ") != std::string::npos && parse(r0)["message"].as<std::string>().rfind("The access point is on 192.168.5.x too", 0) == 0);
+    r0 = post(s, port, "/api/ethernet", R"({"mode":"modules","address":"192.168.7.1"})");
+    CHECK(r0.find(" 400 ") != std::string::npos && parse(r0)["message"] == "The Ethernet address must end in .126");
+    CHECK(post(s, port, "/api/ethernet", R"({"mode":"bridge"})").find(" 400 ") != std::string::npos && b.ethChanges == 2);
+    // Set to the module network, the address left out keeps the one it has.
+    b.ethSt.mode = eth::Mode::Modules;
+    b.ethSt.address = "10.0.9.126";
+    CHECK(parse(post(s, port, "/api/ethernet", R"({"mode":"modules"})"))["status"] == "switching" && b.ethReq.address == "10.0.9.126");
 
     return finish("web_api");
 }

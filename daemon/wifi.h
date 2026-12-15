@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The AgOpenWeb-HAT contributors
 //
-// The CM4's Wi-Fi through NetworkManager (nmcli): client or the cab's access point
-// (core/include/aow/wifi.h). nmcli takes tens of milliseconds a call, so it runs on a thread of
-// its own, never on the web thread: that thread keeps the state the page reads, carries out a
-// switch (after the page has had its reply, since a switch takes the page's own connection away,
-// and back to the connection the unit had if it fails), and the fallback after boot.
+// The CM4's Wi-Fi and Ethernet through NetworkManager (nmcli): Wi-Fi client or the cab's access
+// point (core/include/aow/wifi.h), Ethernet client or the module network (aow/ethernet.h).
+// nmcli takes tens of milliseconds a call, so it runs on a thread of its own, never on the web
+// thread: that thread keeps the state the page reads, carries out a change (after the page has
+// had its reply, since a change may take the page's own connection away; a Wi-Fi switch goes back
+// to the connection the unit had if it fails), and the fallback after boot. One thread for both,
+// so the two never change NetworkManager at once.
 #pragma once
 
 #include <atomic>
@@ -16,6 +18,7 @@
 #include <thread>
 #include <vector>
 
+#include "aow/ethernet.h"
 #include "aow/wifi.h"
 
 namespace aow {
@@ -31,6 +34,9 @@ public:
     // activate false only the access point's profile is written (client mode: for the fallback).
     bool apply(const wifi::Request& r, bool activate, std::string& error);
     bool setFallback(bool on, std::string& error);
+    eth::State ethState();
+    // Checks the request and queues the change; false with the reason if it cannot.
+    bool applyEthernet(const eth::Request& r, std::string& error);
     // The unit's hostname, through deploy/aow-hostname (wifi::kHostnameTool); waits for it, about
     // a second (it restarts avahi).
     bool setHostname(const std::string& name, std::string& error);
@@ -42,12 +48,17 @@ private:
         bool autoconnect = false;
     };
     struct Job { wifi::Request request; bool activate = true; };
+    struct EthProfile { std::string uuid, method, address, range; };
 
     void run();
     void refresh();
     std::vector<Profile> profiles();
     void carryOut(const Job& job);
     void watchFallback();
+    EthProfile ethProfile();  // eth0's profile: the active one, else the one bound to eth0; uuid "" if none
+    void refreshEthernet(bool nmcli);
+    void carryOutEthernet(const eth::Request& r);
+    void finishEthernet(const char* job, const std::string& message);
     void finish(const char* job, const std::string& message);
 
     std::mutex mutex_;  // everything below; shared by the web thread and this one's
@@ -55,6 +66,8 @@ private:
     wifi::State state_;
     std::vector<wifi::Seen> seen_;
     std::optional<Job> pending_;
+    eth::State ethState_;
+    std::optional<eth::Request> pendingEth_;
     bool stopping_ = false;
     bool fallbackDone_ = false;
     std::thread thread_;

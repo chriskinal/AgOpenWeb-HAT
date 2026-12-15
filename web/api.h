@@ -16,6 +16,7 @@
 #include "aow/settings.h"
 #include "aow/status.h"
 #include "aow/um98x.h"
+#include "aow/ethernet.h"
 #include "aow/wifi.h"
 #include "server.h"
 
@@ -51,6 +52,9 @@ struct Backend {
     virtual bool setWifi(const wifi::Request&, bool /*activate*/, std::string& error) { error = "not available"; return false; }
     virtual bool setWifiFallback(bool, std::string& error) { error = "not available"; return false; }
     virtual bool setHostname(const std::string&, std::string& error) { error = "not available"; return false; }
+    // The Ethernet beside it: client or the module network (aow/ethernet.h), queued the same way.
+    virtual bool ethernetState(eth::State&) { return false; }
+    virtual bool setEthernet(const eth::Request&, std::string& error) { error = "not available"; return false; }
     // AOW HAT: the host's CPU temperature, under-voltage and throttling (aow/cpu_health.h).
     virtual CpuHealth cpuHealth() { return {}; }
     virtual void restart() = 0;  // restart the daemon (the firmware rebooted the Teensy)

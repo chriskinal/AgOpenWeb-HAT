@@ -112,6 +112,19 @@ if command -v nmcli >/dev/null &&
   nmcli connection modify aow-ap ipv4.addresses 192.168.5.126/24 &&
     echo "Access point moved to 192.168.5.126 (from 10.42.0.1); in use from its next start."
 fi
+# Ethernet as a client (DHCP, as the OS sets it up): a link-local address when no router answers,
+# so a laptop on the cable still finds NAME.local. The Network page's Ethernet card sets the same;
+# its module network (a fixed address) is left as it is.
+if command -v nmcli >/dev/null; then
+  nmcli -t -f UUID,TYPE connection show 2>/dev/null | while IFS=: read -r uuid type; do
+    [ "$type" = 802-3-ethernet ] || continue
+    [ "$(nmcli -g ipv4.method connection show uuid "$uuid" 2>/dev/null)" = auto ] || continue
+    case "$(nmcli -g connection.interface-name connection show uuid "$uuid" 2>/dev/null)" in ''|eth0) ;; *) continue ;; esac
+    # DHCP never gives up: with a timeout, NetworkManager drops the link-local address with the
+    # failed attempt every 45 s.
+    nmcli connection modify uuid "$uuid" ipv4.link-local fallback ipv4.dhcp-timeout infinity 2>/dev/null || true
+  done
+fi
 
 if [ "$choice" = yes ]; then
   [ -x "$HERE/aow-hatd" ] || { echo "aow-hatd binary not found next to install.sh" >&2; exit 1; }

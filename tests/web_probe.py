@@ -97,6 +97,8 @@ def main():
           "/api/ota/versions: AgOpenWeb %s, package had %s" % (ver.get("agopenweb") or "none", ver.get("agopenwebPackaged") or "none"))
     wifi = json.loads(http(base, "/api/wifi")[2])
     check("mode" in wifi and "ap" in wifi, "/api/wifi: %s, %s" % (wifi["mode"], (wifi["ssid"] or "not connected") if wifi["available"] else wifi["unavailable"]))
+    eth = json.loads(http(base, "/api/ethernet")[2])
+    check("mode" in eth and "address" in eth, "/api/ethernet: %s, %s" % (eth["mode"], (eth["ip"] or "no address") if eth["available"] else eth["unavailable"]))
     dev = json.loads(http(base, "/api/device/settings")[2])
     check("softStartDuration" in dev, "/api/device/settings: %s" % dev)
     ev = json.loads(http(base, "/api/eventlogger/config")[2])

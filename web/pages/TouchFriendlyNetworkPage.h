@@ -8,7 +8,11 @@
 // AOW HAT: copied from Firmware_Teensy_AiO_26 v26.5.5 web_pages/TouchFriendlyNetworkPage.h.
 // HAT changes: the firmware's IP form (a.b.c.126) is the access point's address, in the Wi-Fi
 // card's access point section (client mode takes its address from the network's DHCP); the
-// Apply Changes button and the reboot note went with it. The Wi-Fi card is added (/api/wifi): the
+// Apply Changes button and the reboot note went with it. An Ethernet card (/api/ethernet): client
+// (DHCP, else link-local) or the tractor's module network, a.b.c.126 on a subnet of its own, with
+// DHCP for modules if wanted; the link speed moved into it from the top card, which went (each
+// card shows its own address). Card headings are dark: touch.css makes h2 white for the page's
+// background, which left them invisible on the white cards. The Wi-Fi card is added (/api/wifi): the
 // CM4 as a client of known networks or as the cab's access point, the fallback to the access
 // point after boot, and the networks in range; and a
 // card for the unit's hostname, its name on the network (http://NAME.local/), on the same API.
@@ -35,25 +39,6 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
     <script src="/dialog.js"></script>
     <style>
         /* Additional styles specific to network settings */
-        .status-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 15px 0;
-            border-bottom: 1px solid #ecf0f1;
-            font-size: 18px;
-        }
-        
-        .status-row span:first-child {
-            font-weight: 500;
-            color: #7f8c8d;
-        }
-        
-        .status-row span:last-child {
-            font-weight: 600;
-            color: #2c3e50;
-        }
-        
         .ip-input-group {
             display: flex;
             align-items: center;
@@ -113,6 +98,7 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
         .reboot-btn:active {
             background: #c0392b;
         }
+        .card h2 { color: #2c3e50; border-bottom-color: #ecf0f1; }
         .wifi-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #ecf0f1; font-size: 17px; }
         .wifi-row span:last-child { font-weight: 600; text-align: right; }
         .wifi-card label { display: block; font-weight: 500; margin: 14px 0 6px; }
@@ -159,23 +145,6 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
                     }, 5000);
                 });
             }
-        }
-        
-        function loadSettings() {
-            // Load current status
-            fetch('/api/status')
-            .then(response => response.json())
-            .then(data => {
-                if (data.network) {
-                    document.getElementById('currentIP').textContent = data.network.ip || 'Unknown';
-                    document.getElementById('linkSpeed').textContent = data.network.linkSpeed || '--';
-                }
-            })
-            .catch((error) => {
-                console.error('Error loading status:', error);
-                document.getElementById('currentIP').textContent = 'Error';
-                document.getElementById('linkSpeed').textContent = '--';
-            });
         }
         
         // AOW HAT: the Wi-Fi card.
@@ -336,10 +305,67 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
                 document.getElementById('wifiApPassword').value = '';
             });
         }
+        // AOW HAT: the Ethernet card.
+        let ethMode = 'client', ethLoaded = false, ethLast = null;
+        function ethShowMode(m) {
+            ethMode = m;
+            document.getElementById('ethModeClient').className = m === 'client' ? 'on' : '';
+            document.getElementById('ethModeModules').className = m === 'modules' ? 'on' : '';
+            document.getElementById('ethModules').style.display = m === 'modules' ? '' : 'none';
+            document.getElementById('ethClientHint').style.display = m === 'client' ? '' : 'none';
+        }
+        function ethAddress() {
+            return [1, 2, 3].map(i => String(parseInt(document.getElementById('ethOctet' + i).value))).join('.') + '.126';
+        }
+        function ethShow(d) {
+            ethLast = d;
+            const now = document.getElementById('ethNow');
+            if (!d.available) now.textContent = d.unavailable;
+            else if (!d.carrier) now.textContent = 'No cable';
+            else if (d.ip) now.textContent = (d.mode === 'modules' ? 'Module network, ' : 'Client, ') + d.ip;
+            else now.textContent = d.mode === 'modules' ? 'Module network, not up' : 'Cable in, waiting for an address';
+            document.getElementById('ethSpeed').textContent = d.carrier && d.speedMbps ? d.speedMbps + ' Mbps' : '--';
+            document.getElementById('ethSetTo').textContent = d.mode === 'modules'
+                ? 'Module network ' + d.address + (d.dhcp ? ', DHCP .' + d.dhcpFirst + '-.' + d.dhcpLast : '') : 'Client';
+            const msg = document.getElementById('ethMsg');
+            msg.textContent = d.job === 'idle' ? '' : d.message;
+            msg.className = 'wifi-msg ' + d.job;
+            if (!ethLoaded) {
+                ethLoaded = true;
+                const oct = d.address.split('.');
+                for (let i = 0; i < 3; ++i) document.getElementById('ethOctet' + (i + 1)).value = oct[i];
+                document.getElementById('ethDhcp').checked = d.dhcp;
+                document.getElementById('ethDhcpRange').textContent = '.' + d.dhcpFirst + ' to .' + d.dhcpLast;
+                ethShowMode(d.mode);
+            }
+            document.getElementById('ethApply').disabled = !d.available || d.job === 'switching';
+        }
+        function ethPoll() {
+            fetch('/api/ethernet').then(r => r.json()).then(ethShow).catch(() => {
+                document.getElementById('ethNow').textContent = 'Not reachable';
+            });
+        }
+        async function ethApply() {
+            const body = ethMode === 'modules'
+                ? { mode: 'modules', address: ethAddress(), dhcp: document.getElementById('ethDhcp').checked }
+                : { mode: 'client' };
+            const what = ethMode === 'modules' ? 'the module network at ' + body.address : 'client (DHCP)';
+            if (!await uiConfirm('Set the Ethernet to ' + what + '? This page loses its connection if it reached the unit over the Ethernet; ' +
+                                 'the Wi-Fi is not changed.', 'Apply')) return;
+            fetch('/api/ethernet', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+                .then(r => r.json()).then(d => {
+                    const msg = document.getElementById('ethMsg');
+                    if (d.status === 'error') { msg.textContent = d.message; msg.className = 'wifi-msg failed'; }
+                    else { msg.textContent = 'Changing in a moment.'; msg.className = 'wifi-msg'; }
+                    ethPoll();
+                })
+                .catch(e => { const msg = document.getElementById('ethMsg'); msg.textContent = 'Error: ' + e; msg.className = 'wifi-msg failed'; });
+        }
+
         function wifiSaveAp() { wifiPost(wifiApBody(false), () => { document.getElementById('wifiApPassword').value = ''; }); }
         function wifiSetFallback(box) { wifiPost({ fallback: box.checked }); }
 
-        window.onload = function() { loadSettings(); wifiPoll(); setInterval(wifiPoll, 5000); };
+        window.onload = function() { wifiPoll(); ethPoll(); setInterval(() => { wifiPoll(); ethPoll(); }, 5000); };
     </script>
 </head>
 <body>
@@ -358,13 +384,6 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
         
         <div id="status"></div>
         
-        <div class="card">
-            <div class="status-row">
-                <span>IP: <span id="currentIP">Loading...</span></span>
-                <span>Speed: <span id="linkSpeed">--</span> Mbps</span>
-            </div>
-
-        </div>
         
         <div class="card wifi-card">
             <h2 style="margin-top: 0;">Unit name</h2>
@@ -431,6 +450,39 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
                 <button type="button" class="touch-button" id="wifiSaveAp" style="background: #7f8c8d; display: none;" onclick="wifiSaveAp()">Save (no switch)</button>
             </div>
             <div class="wifi-msg" id="wifiMsg"></div>
+        </div>
+
+        <div class="card wifi-card">
+            <h2 style="margin-top: 0;">Ethernet</h2>
+            <div class="wifi-row"><span>Now</span><span id="ethNow">Loading...</span></div>
+            <div class="wifi-row"><span>Set to</span><span id="ethSetTo">--</span></div>
+            <div class="wifi-row"><span>Speed</span><span id="ethSpeed">--</span></div>
+            <div class="wifi-modes">
+                <button type="button" id="ethModeClient" onclick="ethShowMode('client')">Client</button>
+                <button type="button" id="ethModeModules" onclick="ethShowMode('modules')">Module network</button>
+            </div>
+            <div class="help-text" id="ethClientHint">An address from the router on the cable (DHCP); with none, a 169.254.x.x address, so a laptop on the cable still finds this unit by its name.</div>
+            <div id="ethModules" style="display: none;">
+                <label>Address</label>
+                <div class="ip-input-group">
+                    <input type="number" id="ethOctet1" min="1" max="223" value="192">
+                    <span>.</span>
+                    <input type="number" id="ethOctet2" min="0" max="255" value="168">
+                    <span>.</span>
+                    <input type="number" id="ethOctet3" min="0" max="255" value="6">
+                    <span>.</span>
+                    <span class="fixed-octet">126</span>
+                </div>
+                <div class="help-text">The tractor's modules on the cable. A subnet of its own, not the access point's: tablets on the access point still reach the modules through this unit.</div>
+                <div class="wifi-check">
+                    <input type="checkbox" id="ethDhcp">
+                    <span>Give addresses to modules that ask (<span id="ethDhcpRange">.200 to .250</span>)</span>
+                </div>
+            </div>
+            <div class="wifi-buttons" style="grid-template-columns: 1fr;">
+                <button type="button" class="touch-button" id="ethApply" onclick="ethApply()">Apply</button>
+            </div>
+            <div class="wifi-msg" id="ethMsg"></div>
         </div>
     </div>
 </body>

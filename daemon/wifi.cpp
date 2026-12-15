@@ -141,14 +141,19 @@ bool WifiControl::apply(const wifi::Request& r, bool activate, std::string& erro
         error = state_.unavailable.empty() ? "Wi-Fi is not available" : state_.unavailable;
         return false;
     }
-    if (pending_ || state_.job == "switching") {
-        error = "A Wi-Fi change is already under way";
+    if (pending_ || pendingEth_ || state_.job == "switching" || ethState_.job == "switching") {
+        error = "A network change is already under way";
         return false;
     }
     bool known = false;
     if (r.mode == wifi::Mode::AccessPoint) known = state_.apExists;
     error = wifi::requestError(r, known, state_.country);
     if (!error.empty()) return false;
+    if (r.mode == wifi::Mode::AccessPoint && ethState_.mode == eth::Mode::Modules && eth::sameSubnet(r.address, ethState_.address)) {
+        error = "The Ethernet's module network is on " + ethState_.address.substr(0, ethState_.address.rfind('.')) +
+                ".x too: the access point needs a subnet of its own. Pick another address";
+        return false;
+    }
     if (r.mode == wifi::Mode::Client && !activate) {
         error = "Nothing to do";
         return false;
@@ -156,6 +161,31 @@ bool WifiControl::apply(const wifi::Request& r, bool activate, std::string& erro
     pending_ = Job{r, activate};
     state_.job = "switching";
     state_.message = activate ? "Switching shortly" : "Saving";
+    wake_.notify_all();
+    return true;
+}
+
+eth::State WifiControl::ethState() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return ethState_;
+}
+
+bool WifiControl::applyEthernet(const eth::Request& r, std::string& error) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!ethState_.available) {
+        error = ethState_.unavailable.empty() ? "Ethernet is not available" : ethState_.unavailable;
+        return false;
+    }
+    if (pending_ || pendingEth_ || state_.job == "switching" || ethState_.job == "switching") {
+        error = "A network change is already under way";
+        return false;
+    }
+    const std::string ap = state_.apExists && !state_.apAddress.empty() ? state_.apAddress : wifi::kApDefaultAddress;
+    error = eth::requestError(r, ap, state_.connected && !state_.apActive ? state_.ip : "");
+    if (!error.empty()) return false;
+    pendingEth_ = r;
+    ethState_.job = "switching";
+    ethState_.message = "Changing shortly";
     wake_.notify_all();
     return true;
 }
@@ -197,20 +227,25 @@ void WifiControl::run() {
     int refreshes = 0;
     for (;;) {
         std::optional<Job> job;
+        std::optional<eth::Request> ethJob;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            wake_.wait_for(lock, std::chrono::seconds(kRefreshS), [this] { return stopping_ || pending_.has_value(); });
+            wake_.wait_for(lock, std::chrono::seconds(kRefreshS),
+                           [this] { return stopping_ || pending_.has_value() || pendingEth_.has_value(); });
             if (stopping_) return;
-            if (pending_) {
+            if (pending_ || pendingEth_) {
                 // The page's reply goes out before the connection it came on may go.
                 wake_.wait_for(lock, std::chrono::seconds(2), [this] { return stopping_; });
                 if (stopping_) return;
                 job = std::move(pending_);
                 pending_.reset();
+                ethJob = std::move(pendingEth_);
+                pendingEth_.reset();
             }
         }
         if (job) carryOut(*job);
-        const bool scanNow = refreshes++ % kScanEvery == 0 || job;
+        if (ethJob) carryOutEthernet(*ethJob);
+        const bool scanNow = refreshes++ % kScanEvery == 0 || job.has_value();
         refresh();
         if (scanNow) {
             bool ap = false;
@@ -317,12 +352,16 @@ void WifiControl::refresh() {
         }
         if (!s.connected) s.ssid.clear();
     }
-    std::lock_guard<std::mutex> lock(mutex_);
-    s.job = state_.job;
-    s.message = state_.message;
-    s.fallbackActive = state_.fallbackActive && s.apActive && s.mode == wifi::Mode::Client;
-    if (pending_) s.job = "switching";
-    state_ = std::move(s);
+    const bool nmcli = s.available || s.unavailable != "NetworkManager (nmcli) is not installed on this unit";
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        s.job = state_.job;
+        s.message = state_.message;
+        s.fallbackActive = state_.fallbackActive && s.apActive && s.mode == wifi::Mode::Client;
+        if (pending_) s.job = "switching";
+        state_ = std::move(s);
+    }
+    refreshEthernet(nmcli);
 }
 
 void WifiControl::finish(const char* job, const std::string& msg) {
@@ -425,6 +464,112 @@ void WifiControl::carryOut(const Job& job) {
     if (created) spawn({"nmcli", "connection", "delete", "uuid", uuid});
     const std::string back = goBack();
     finish("failed", "Could not join \"" + r.ssid + "\" (" + message(out) + ")" + (back.empty() ? "" : "; " + back));
+}
+
+WifiControl::EthProfile WifiControl::ethProfile() {
+    EthProfile best;
+    std::string list;
+    if (spawn({"nmcli", "-t", "-f", "UUID,TYPE,DEVICE,NAME", "connection", "show"}, &list) != 0) return best;
+    int bestRank = 0;
+    size_t at = 0;
+    while (at < list.size()) {
+        size_t end = list.find('\n', at);
+        if (end == std::string::npos) end = list.size();
+        const std::vector<std::string> f = wifi::splitTerse(list.substr(at, end - at));
+        at = end + 1;
+        if (f.size() < 4 || f[1] != "802-3-ethernet") continue;
+        std::string detail;
+        if (spawn({"nmcli", "-t", "-f", "connection.interface-name,ipv4.method,ipv4.addresses,ipv4.shared-dhcp-range",
+                   "connection", "show", "uuid", f[0]}, &detail) != 0)
+            continue;
+        const std::string ifname = wifi::field(detail, "connection.interface-name");
+        if (!ifname.empty() && ifname != eth::kDevice) continue;
+        // Up on eth0 first, then bound to eth0, then ours, then any Ethernet profile.
+        const int rank = f[2] == eth::kDevice ? 4 : ifname == eth::kDevice ? 3 : f[3] == eth::kProfile ? 2 : 1;
+        if (rank <= bestRank) continue;
+        bestRank = rank;
+        best.uuid = f[0];
+        best.method = wifi::field(detail, "ipv4.method");
+        best.address = wifi::field(detail, "ipv4.addresses");
+        best.address = best.address.substr(0, best.address.find_first_of("/,"));
+        best.range = wifi::field(detail, "ipv4.shared-dhcp-range");
+    }
+    return best;
+}
+
+void WifiControl::refreshEthernet(bool nmcli) {
+    eth::State s;
+    std::string dev;
+    if (!nmcli) {
+        s.unavailable = "NetworkManager (nmcli) is not installed on this unit";
+    } else if (spawn({"nmcli", "-t", "-f", "GENERAL.STATE,IP4.ADDRESS,WIRED-PROPERTIES.CARRIER,CAPABILITIES.SPEED", "device", "show", eth::kDevice}, &dev) != 0) {
+        s.unavailable = "This unit has no Ethernet (eth0)";
+    } else {
+        s.available = true;
+        s.connected = wifi::field(dev, "GENERAL.STATE").rfind("100", 0) == 0;
+        s.carrier = wifi::field(dev, "WIRED-PROPERTIES.CARRIER") == "on";
+        s.ip = wifi::field(dev, "IP4.ADDRESS[1]");
+        s.ip = s.ip.substr(0, s.ip.find('/'));
+        s.speedMbps = std::atoi(wifi::field(dev, "CAPABILITIES.SPEED").c_str());  // "1000 Mb/s", or "unknown"
+        const EthProfile p = ethProfile();
+        if (p.method == "manual" || p.method == "shared") {
+            s.mode = eth::Mode::Modules;
+            s.dhcp = p.method == "shared";
+            if (!p.address.empty()) s.address = p.address;
+        }
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    s.job = ethState_.job;
+    s.message = ethState_.message;
+    if (pendingEth_) s.job = "switching";
+    ethState_ = std::move(s);
+}
+
+void WifiControl::finishEthernet(const char* job, const std::string& msg) {
+    if (!std::strcmp(job, "failed")) LOG_WARNING(Network, "Ethernet: %s", msg.c_str());
+    else LOG_NOTICE(Network, "Ethernet: %s", msg.c_str());
+    std::lock_guard<std::mutex> lock(mutex_);
+    ethState_.job = job;
+    ethState_.message = msg;
+}
+
+// Writes the profile, then brings it up if a cable is in; without one, the settings wait for it.
+// Nothing to go back to: a change here leaves the Wi-Fi, and the page reached over it, as they are.
+void WifiControl::carryOutEthernet(const eth::Request& r) {
+    std::string uuid = ethProfile().uuid;
+    std::string out;
+    if (spawn(eth::profileArgs(r, uuid), &out) != 0) {
+        finishEthernet("failed", "The Ethernet settings could not be saved: " + message(out));
+        return;
+    }
+    if (uuid.empty()) uuid = ethProfile().uuid;
+    const std::string what = r.mode == eth::Mode::Client
+                                 ? std::string("client (DHCP, else 169.254.x.x)")
+                                 : "module network at " + r.address +
+                                       (r.dhcp ? ", handing out ." + std::to_string(eth::kDhcpFirst) + "-." +
+                                                     std::to_string(eth::kDhcpLast)
+                                               : "");
+    std::string dev;
+    spawn({"nmcli", "-t", "-f", "WIRED-PROPERTIES.CARRIER", "device", "show", eth::kDevice}, &dev);
+    if (uuid.empty() || wifi::field(dev, "WIRED-PROPERTIES.CARRIER") != "on") {
+        finishEthernet("done", "Ethernet set to " + what + "; it applies when a cable is plugged in");
+        return;
+    }
+    out.clear();
+    if (r.mode == eth::Mode::Client) {
+        // Not waited for: DHCP never gives up, so NetworkManager reports "connecting" until a
+        // router answers. The address it has after a while is what counts.
+        spawn({"nmcli", "--wait", "0", "connection", "up", "uuid", uuid}, &out, 15);
+        std::this_thread::sleep_for(std::chrono::seconds(10));
+    } else if (spawn(wifi::upArgs(uuid, 20), &out, 35) != 0) {
+        finishEthernet("failed", "Ethernet set to " + what + ", but it did not come up (" + message(out) + ")");
+        return;
+    }
+    dev.clear();
+    spawn({"nmcli", "-t", "-f", "IP4.ADDRESS", "device", "show", eth::kDevice}, &dev);
+    std::string ip = wifi::field(dev, "IP4.ADDRESS[1]");
+    ip = ip.substr(0, ip.find('/'));
+    finishEthernet("done", "Ethernet set to " + what + (!ip.empty() ? "; now " + ip : r.mode == eth::Mode::Client ? "; no address yet" : ""));
 }
 
 // In client mode, after boot: no known network found in kFallbackAfterS, the access point comes

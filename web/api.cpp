@@ -526,6 +526,48 @@ Response wifiConfig(Backend& b, const Request& r) {
     return Response::json(activate ? R"({"status":"switching"})" : R"({"status":"saving"})");
 }
 
+// AOW HAT: the Network page's Ethernet section. GET: the state; POST {"mode": "client"} or
+// {"mode": "modules", "address": "a.b.c.126", "dhcp": bool}.
+Response ethernetConfig(Backend& b, const Request& r) {
+    eth::State st;
+    const bool have = b.ethernetState(st);
+    if (r.method == "GET") {
+        JsonDocument doc;
+        doc["available"] = have && st.available;
+        doc["unavailable"] = have ? st.unavailable : std::string("Ethernet is not managed on this unit");
+        doc["mode"] = eth::modeName(st.mode);
+        doc["address"] = st.address;
+        doc["dhcp"] = st.dhcp;
+        doc["dhcpFirst"] = eth::kDhcpFirst;
+        doc["dhcpLast"] = eth::kDhcpLast;
+        doc["carrier"] = st.carrier;
+        doc["connected"] = st.connected;
+        doc["ip"] = st.ip;
+        doc["speedMbps"] = st.speedMbps;
+        doc["job"] = st.job;
+        doc["message"] = st.message;
+        return Response::json(toString(doc));
+    }
+    if (r.method != "POST") return methodNotAllowed();
+    JsonDocument doc;
+    if (deserializeJson(doc, r.body) || !doc.is<JsonObject>()) return invalidJson();
+    const std::string mode = doc["mode"] | "";
+    if (mode != "client" && mode != "modules") return invalidJson();
+    eth::Request q;
+    q.mode = mode == "modules" ? eth::Mode::Modules : eth::Mode::Client;
+    q.address = doc["address"] | (have && st.mode == eth::Mode::Modules ? st.address : std::string(eth::kDefaultAddress));
+    q.dhcp = doc["dhcp"] | false;
+    std::string err;
+    if (!b.setEthernet(q, err)) {
+        JsonDocument e;
+        e["status"] = "error";
+        e["message"] = err;
+        return Response::json(toString(e), 400);
+    }
+    LOG_NOTICE(Network, "Ethernet: %s from the Network page", q.mode == eth::Mode::Modules ? ("module network at " + q.address).c_str() : "client");
+    return Response::json(R"({"status":"switching"})");
+}
+
 Response canConfig(Backend& b, const Request& r) {
     Settings s = b.settings();
     if (r.method == "GET") {
@@ -771,6 +813,7 @@ void addRoutes(Server& server, Backend& b, const char* version) {
     server.route("/api/logs/data", [](const Request&) { return logData(); });
     server.route("/api/device/settings", [&b](const Request& r) { return deviceSettings(b, r); });
     server.route("/api/wifi", [&b](const Request& r) { return wifiConfig(b, r); });
+    server.route("/api/ethernet", [&b](const Request& r) { return ethernetConfig(b, r); });
 }
 
 std::string telemetryPacket(const Status& s) {

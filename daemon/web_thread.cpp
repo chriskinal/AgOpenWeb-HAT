@@ -367,6 +367,11 @@ public:
     std::vector<wifi::Seen> wifiSeen() override { return wifi_.seen(); }
     bool setWifi(const wifi::Request& r, bool activate, std::string& error) override { return wifi_.apply(r, activate, error); }
     bool setWifiFallback(bool on, std::string& error) override { return wifi_.setFallback(on, error); }
+    bool ethernetState(eth::State& s) override {
+        s = wifi_.ethState();
+        return true;
+    }
+    bool setEthernet(const eth::Request& r, std::string& error) override { return wifi_.applyEthernet(r, error); }
     // Sampled every second (the firmware's "has occurred" bits last 2 s), changes logged.
     void tickCpuHealth() {
         float temp = 0;

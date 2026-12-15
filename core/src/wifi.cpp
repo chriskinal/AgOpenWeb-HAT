@@ -24,15 +24,16 @@ bool validChannel(bool band5, uint8_t channel) {
     return channel >= 1 && channel <= 11;
 }
 
-std::string apAddressError(const std::string& address) {
+std::string unitAddressError(const std::string& address, const char* what) {
+    const std::string the = std::string("The ") + what + " address must ";
     unsigned a[4];
     char tail;
     if (address.size() > 15 || address.find_first_not_of("0123456789.") != std::string::npos ||
         std::sscanf(address.c_str(), "%3u.%3u.%3u.%3u%c", &a[0], &a[1], &a[2], &a[3], &tail) != 4 ||
         a[0] > 255 || a[1] > 255 || a[2] > 255 || a[3] > 255)
-        return "The access point address must be four numbers from 0 to 255";
-    if (a[3] != kApHost) return "The access point address must end in .126";
-    if (a[0] == 0 || a[0] == 127 || a[0] > 223) return "The access point address must start with 1 to 223, not 127";
+        return the + "be four numbers from 0 to 255";
+    if (a[3] != kApHost) return the + "end in .126";
+    if (a[0] == 0 || a[0] == 127 || a[0] > 223) return the + "start with 1 to 223, not 127";
     return "";
 }
 

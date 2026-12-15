@@ -59,6 +59,7 @@ add_library(aow_core
   core/src/loop_timing.cpp
   core/src/cpu_health.cpp
   core/src/wifi.cpp
+  core/src/ethernet.cpp
   core/src/can/teensy_compat.cpp
   core/src/can/CANConfigParser.cpp
   core/src/can/CANProtocolEngine.cpp
@@ -133,7 +134,7 @@ if(AOW_ISOBUS)
 endif()
 
 enable_testing()
-foreach(t pgn wifi app_link helper_status gnss gnss_link imu port_monitor serial_detect log settings steer steer_motor can can_stall gvret um98x ins_setup indicators loop_timing cpu_health web_server web_api hat_leds)
+foreach(t pgn wifi ethernet app_link helper_status gnss gnss_link imu port_monitor serial_detect log settings steer steer_motor can can_stall gvret um98x ins_setup indicators loop_timing cpu_health web_server web_api hat_leds)
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} PRIVATE aow_web)
   target_include_directories(test_${t} PRIVATE boards/hat)

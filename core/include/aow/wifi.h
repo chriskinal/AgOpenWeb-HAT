@@ -44,9 +44,11 @@ std::string requestError(const Request& r, bool passwordKnown, const std::string
 // The channels offered: 2.4 GHz 1-11 (allowed everywhere), 5 GHz 36-48 (no radar detection).
 bool validChannel(bool band5, uint8_t channel);
 
-// The access point's address: "" if it can be used, else why not. Four numbers, the last 126,
-// the first 1-223 and not 127 (a unicast address off the loopback).
-std::string apAddressError(const std::string& address);
+// The unit's address on a network it serves (the access point, or the Ethernet's module
+// network): "" if it can be used, else why not. Four numbers, the last 126, the first 1-223 and
+// not 127 (a unicast address off the loopback). what names it in the reason.
+std::string unitAddressError(const std::string& address, const char* what);
+inline std::string apAddressError(const std::string& address) { return unitAddressError(address, "access point"); }
 
 // The default access point name for a unit with this hostname: "AgOpenWeb-<host>".
 std::string defaultApSsid(const std::string& hostname);

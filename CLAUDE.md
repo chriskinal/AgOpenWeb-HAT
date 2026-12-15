@@ -120,7 +120,13 @@ The Teensy firmware is not being rewritten and nothing is ported back to it.
   is the fallback 90 s after boot when no known network is found (`/etc/aow-hat/wifi.conf`).
   On the dev CM4 (2026-10-26) client to access point and back worked from the page (up in 6 s,
   back on the home network in 13 s); the fallback after boot is not tried yet. A switch cuts
-  the SSH session. Wi-Fi power save is off (issue #14): install.sh puts
+  the SSH session. The Ethernet beside it (`/api/ethernet`, `core/ethernet`, on the same thread):
+  client (DHCP, else 169.254.x.x) or the tractor's module network, a.b.c.126/24 with no gateway,
+  192.168.6.126 by default, optionally handing out .200-.250 (NetworkManager's shared mode). It
+  may not share a subnet with the access point or the Wi-Fi client's network; with the access
+  point on, NetworkManager's NAT lets tablets reach the modules, and broadcasts stay on their
+  side. Both up at once; set on the Ethernet's own profile (the OS's `netplan-eth0`).
+  Wi-Fi power save is off (issue #14): install.sh puts
   `deploy/99-aow-hat-wifi.conf` in NetworkManager's `conf.d` and turns it off now with `iw`. The unit's hostname is its name on the network (`NAME.local`, avahi-daemon,
   which install.sh installs if missing): the first install sets `agopenweb` (`--hostname NAME`
   otherwise), the Network page's Unit name card changes it, both through `deploy/aow-hostname`,
