@@ -28,7 +28,7 @@ J1, and J2 on the CM4 IO layout: footprints on the **top** layer (don't flip; th
 
 | Pin | Net | | Pin | Net |
 |---|---|---|---|---|
-| 1 | `CM4_3V3` | | 2 | `5V_IO` |
+| 1 | no connect (H19) | | 2 | `5V_IO` |
 | 3 | `MOT_DIR` | | 4 | `5V_IO` |
 | 5 | `WDT_EN` | | 6 | GND |
 | 7 | `RS232_2_TX` | | 8 | `CON_TX` |
@@ -49,7 +49,10 @@ J1, and J2 on the CM4 IO layout: footprints on the **top** layer (don't flip; th
 | 37 | `NCS_ADC` | | 38 | `CAN3_INT` |
 | 39 | GND | | 40 | `LED_DATA` |
 
-**J2:** 1 `GLOBAL_EN`, 2 GND, 3 `RUN_PG`
+**J2:** 1 `GLOBAL_EN`, 2 GND, 3 `RUN_PG` (also the hold's feed, R9, since H19)
+
+**H19 (2026-12-19, next revision):** the hold's R9 (100 k, was 1 k) is fed from `RUN_PG` (J2.3), no longer from
+`CM4_3V3` on J1.1, which is now unconnected and the `CM4_3V3` net gone. The boards built so far have the old feed.
 
 **J8:** 1 GND, 2 `CON_TX`, 3 `CON_RX`
 
@@ -75,7 +78,7 @@ Vehicle 12 V goes **straight to the IO board's J20**, not through the HAT. The H
 | R4, R17 | C25924 |
 | R6 | C25779 |
 | R8 | C25744 |
-| R9 | C11702 |
+| R9 | C25741 |
 | R10 | C2998080 |
 | R13 | C11693 |
 | R15 | C2933065 |
@@ -99,7 +102,6 @@ Vehicle 12 V goes **straight to the IO board's J20**, not through the HAT. The H
 | `KEY_IN` | J3.21, TV2.K, R3.1, R5.1 |
 | `KEY_SENSE` | R3.2, R4.1, C5.1, D2.A, U8.8 |
 | `KEY_DIV` | R5.2, R6.1, C6.1, Q3.G, Q6.G, Q7.G |
-| `CM4_3V3` | J1.1, R9.1 |
 | `ALIVE_R` | R9.2, D4.A |
 | `HOLD_G` | D4.K, C8.1, R10.1, Q4.G, U2.2, Q8.D |
 | `DEAD` | U2.4, C10.1 |
@@ -288,7 +290,7 @@ Vehicle 12 V goes **straight to the IO board's J20**, not through the HAT. The H
 | `WDT_EN` | J1.5, U10.3, R37.1 |
 | `WDT_WDI` | J1.31, U10.4 |
 | `RUN_PG_G` | U10.1, R38.1, SW1.1 |
-| `RUN_PG` | R38.2, J2.3 |
+| `RUN_PG` | R38.2, J2.3, R9.1 |
 | `LED_DATA` | J1.40, U11.2 |
 | `LED_DATA_OUT` | U11.4, R39.1 |
 | `LED_DATA_IN` | R39.2, D19.1 |

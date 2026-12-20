@@ -57,10 +57,10 @@
 | Value | Qty | Refs | LCSC | Type |
 |---|---|---|---|---|
 | 1 MΩ | 3 | R11, R12, R14 | C26083 | Basic |
-| 100 kΩ | 4 | R3, R5, R7, R16 | C25741 | Basic |
+| 100 kΩ | 5 | R3, R5, R7, R9, R16 | C25741 | Basic |
 | 8.2 kΩ | 2 | R4, R17 | C25924 | Pref-Ext |
 | 33 kΩ | 1 | R6 | C25779 | Basic |
-| 1 kΩ | 6 | R9, R26, R27, R28, R29, R30 | C11702 | Basic |
+| 1 kΩ | 5 | R26, R27, R28, R29, R30 | C11702 | Basic |
 | 2.2 MΩ | 1 | R10 | C2998080 | Ext |
 | 121 kΩ 1% | 1 | R13 | C11693 | Ext |
 | 10 MΩ | 1 | R15 | C2933065 | Ext |
@@ -72,7 +72,7 @@
 | 100 Ω | 1 | R40 | C25076 | Basic |
 | 470 Ω | 1 | R42 | C25117 | Basic |
 
-41 resistors, R3–R43 (R1, R2 removed with the direct-power change; R43, the `STEER_EN` pull-down, added 2026-11-25, issues H18).
+41 resistors, R3–R43 (R1, R2 removed with the direct-power change; R43, the `STEER_EN` pull-down, added 2026-11-25, issues H18). R9 1 k → 100 k 2026-12-19 (issues H19).
 
 ## 4. Capacitors
 

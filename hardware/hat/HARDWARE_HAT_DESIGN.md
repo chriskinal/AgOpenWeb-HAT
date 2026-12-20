@@ -43,7 +43,7 @@ vehicle constant 12 V ─ 5 A fuse ───────────────
                                            ┌──────────── AOW HAT ─────────────────────────────┐
 12 V sense wire ─────► J3.1 ─ VIN sense / low-voltage cut-off ─┐
 vehicle keyed 12 V ──► J3.21 ─ key sense ──────────────────────┼─ key/hold latch ─┬─► Q2: 5 V_IO → 5V_MAIN
-IO board header pin 1 (CM4 3.3 V) ─ hold ──────────────────────┘                  └─► Q1: holds GLOBAL_EN low (CM4 off)
+IO board J1 pad 3 (RUN, via J2.3) ─ hold ──────────────────────┘                  └─► Q1: holds GLOBAL_EN low (CM4 off)
 IO board header pins 2/4 (5V_IO, always on) ─► U1 (latch supply); via Q2 → CAN, ADC, GNSS, LEDs, WAS supply, U4 → +3V3
 IO board header GPIO ─► SPI (3 × CAN + ADC), 4 UARTs, switches, steering, watchdog, LEDs, piezo
 IO board J1 pads ◄── J2 socket: GLOBAL_EN (restart), RUN_PG (watchdog reset)
@@ -325,7 +325,7 @@ This works because the IO board draws only **~150 µA at 12 V with the CM4 off**
 | `5V_MAIN` | **Q2**, the HAT's 5 V load switch | key on, or CM4 running | CAN transceivers, ADC reference, GNSS, LEDs, piezo, WAS supply, U4 |
 | `+3V3` | U4 RT9080-33 from `5V_MAIN` | with `5V_MAIN` | CAN controllers, X1, SP3232, watchdog, pull-ups |
 | `VIN` | the **12 V sense wire**, J3 pin 1 (constant 12 V, ~0.1 mA) | always | `VIN_SENSE` and the low-voltage cut-off dividers only |
-| `CM4_3V3` | the CM4's own 3.3 V output, header pin 1 (pin 17 is the same rail, left unconnected) | **CM4 running only**: drops to 0 V at halt | the hold circuit only (§4.4) |
+| `RUN_PG` | the host's `RUN` (power good), J2 pin 3 (§5). Header pins 1 and 17 (the host's 3.3 V) are left unconnected (H19) | **host running only**: 0 V at halt, and while `GLOBAL_EN` is held low | the hold circuit (§4.4) and, through R38, the watchdog reset (§5) |
 
 ### 4.2 Input protection
 
@@ -358,19 +358,19 @@ low (the CM4 stays off).
 |---|---|---|
 | **A: key sense** | TV2; R3/R4/C5/D2 → `KEY_SENSE`; R5/R6/C6 → `KEY_DIV` | `KEY_SENSE` (100 k / 8.2 k, clamped to `+3V3` by D2) goes to ADC IN4, so Linux can read the key. D2 and D5 (on `VIN_SENSE`) are **1N4148W, not Schottky**: a Schottky's leakage into the 7.6 kΩ divider node can read as a key-on when hot (76 mV per 10 µA). `KEY_DIV` (100 k / 33 k: 12 V → 2.98 V) drives the FET gates: Q3, Q6 and Q7. The two dividers are separate because the ADC is unpowered while the HAT is off and would drag a shared node down. |
 | **B: switch and hold-off** | Q2 AO3401A, R7, R8, C7; Q3, Q4; Q1 | Q3 (key) **or** Q4 (hold) pulls `ON_N` low. That turns Q2 on through R8 (10 k): R7 (100 k, gate→`5V_IO`) and R8 give V<sub>GS</sub> ≈ −4.5 V, and C7 (10 nF gate→drain) slows the turn-on so the GNSS and CAN capacitors don't pull the IO board's 5 V down. **Q1** (gate on `ON_N`) holds `GLOBAL_EN` low whenever `ON_N` is high (off), and releases it when `ON_N` goes low: the CM4 boots. |
-| **C: hold** | R9 1 k, D4 1N4148W, C8 1 µF, R10 2.2 M → `HOLD_G` | `CM4_3V3` charges `HOLD_G` to ~2.6 V, which turns Q4 on. At halt `CM4_3V3` drops, and `HOLD_G` decays for **1.2–2.6 s** before Q4 lets go. That bridges reboot and watchdog dips. |
+| **C: hold** | R9 100 k, D4 1N4148W, C8 1 µF, R10 2.2 M → `HOLD_G` | The host's `RUN` (J2.3, `RUN_PG`) charges `HOLD_G` to ~2.5 V, which turns Q4 on. At halt `RUN` drops, and `HOLD_G` decays for **1.2–2.6 s** before Q4 lets go. That bridges reboot and the watchdog's ~210 ms reset pulse. R9 is 100 k so that charging C8 can't load `RUN` (~30 µA at most). **Until H19 (2026-12-19)** the feed was `CM4_3V3`, header pin 1, through 1 k, as on the boards built so far: on carriers whose header 3.3 V comes from their own regulator (Waveshare CM4-NANO) it stays up at halt and the latch never releases. `RUN` falls at halt on every host. **J2 must be fitted** or the hold never comes on, and the unit drops out 1–3 s after key off. |
 | **E: restart** | U2 74LVC1G14; C10 100 nF, R11 1 M; Q5, Q6 | Once `HOLD_G` has decayed, U2 drives `DEAD` high. The edge through C10 turns Q5 on for ~80 ms. **If the key is on** (Q6), that pulls `GLOBAL_EN` low, and **a halted CM4 restarts**. It covers a UI shutdown and a key-off → key-on during shutdown. |
-| **D: low-voltage cut-off** | U3 TLV3011; R12/R13/C12 → `VLV`; R14; Q7, R15, C13 → `NKEY`; Q8, Q9 | If the key has been off for 6–13 s (`NKEY`, R15 10 M × C13 2.2 µF) **and** VIN is below **11.5 V** (R12 1 M / R13 121 k from the sense wire against the 1.242 V reference, filtered ~1.1 s by C12), Q8 + Q9 pull `HOLD_G` low. The latch goes off: the CM4 is forced off and the HAT's loads cut. This is what protects the battery if Linux ignores the key. It latches, because `CM4_3V3` has gone. |
+| **D: low-voltage cut-off** | U3 TLV3011; R12/R13/C12 → `VLV`; R14; Q7, R15, C13 → `NKEY`; Q8, Q9 | If the key has been off for 6–13 s (`NKEY`, R15 10 M × C13 2.2 µF) **and** VIN is below **11.5 V** (R12 1 M / R13 121 k from the sense wire against the 1.242 V reference, filtered ~1.1 s by C12), Q8 + Q9 pull `HOLD_G` low. The latch goes off: the CM4 is forced off and the HAT's loads cut. This is what protects the battery if Linux ignores the key. It latches, because Q1 now holds `GLOBAL_EN` low, so `RUN` stays low. |
 
 **Sequence:**
 
 | State | What happens |
 |---|---|
 | Battery connected, key off | the IO board's 5 V comes up; `ON_N` is high, so Q1 holds `GLOBAL_EN` low: **the CM4 stays off**, and `5V_MAIN` stays off |
-| Key on | Q3 → `ON_N` low → Q2 on (`5V_MAIN`) and Q1 releases `GLOBAL_EN` → the CM4 boots → `CM4_3V3` → Q4 also on |
+| Key on | Q3 → `ON_N` low → Q2 on (`5V_MAIN`) and Q1 releases `GLOBAL_EN` → the CM4 boots → `RUN` high → Q4 also on |
 | Crank | the IO board is on the battery directly and **needs ≥ 7.5 V**: see the issues list (B4). If the keyed feed drops, Q4 holds the latch on. |
 | Key off | Q4 keeps it on. Linux sees `KEY_SENSE` low for 3 s and runs `poweroff` |
-| Halt | `CM4_3V3` → 0 V. `HOLD_G` decays for 1.2–2.6 s, then Q4 turns off → `ON_N` high → Q2 off and **Q1 holds `GLOBAL_EN` low**. The IO board sits at ~150 µA |
+| Halt | `RUN` → 0 V. `HOLD_G` decays for 1.2–2.6 s, then Q4 turns off → `ON_N` high → Q2 off and **Q1 holds `GLOBAL_EN` low**. The IO board sits at ~150 µA |
 | Key on during shutdown, or UI shutdown with the key on | the latch stays on through Q3. After the halt, block E pulses `GLOBAL_EN` → the CM4 restarts |
 | Key off, Linux doesn't shut down | U10 (watchdog) catches a hung kernel: it reboots, sees the key off and shuts down again. A running but key-ignoring Linux is caught by block D once the battery drops below 11.5 V |
 
@@ -443,6 +443,7 @@ The Pi 4B has the same three signals, in the same order, on its own **J2** pads.
   halted or held-off CM4.
 - **J2 pin 3 `RUN_PG`** ← R38 330 Ω ← `RUN_PG_G`, the node shared by U10's WDO and SW1. Resetting
   through 330 Ω follows the CM4 datasheet's advice not to pull `RUN_PG` hard to ground.
+  It also feeds the hold, through R9 100 k and D4 (§4.4 block C, H19): high while the host runs.
 - **Watchdog U10** STWD100NYWY3F: 1.6 s timeout (range 1.12–2.24 s), open-drain.
   - WDI ← `WDT_WDI` (GPIO6).
   - EN ← `WDT_EN` (GPIO3; low = watchdog on). R37 4.7 k plus GPIO3's own pull-up keep it **off
@@ -505,7 +506,7 @@ The Pi 4B has the same three signals, in the same order, on its own **J2** pads.
 
 | Pin | GPIO | Net | | Pin | GPIO | Net |
 |---|---|---|---|---|---|---|
-| 1 | — | `CM4_3V3` | | 2 | — | `5V_IO` |
+| 1 | — | no connect (H19) | | 2 | — | `5V_IO` |
 | 3 | 2 | `MOT_DIR` | | 4 | — | `5V_IO` |
 | 5 | 3 | `WDT_EN` | | 6 | — | GND |
 | 7 | 4 | `RS232_2_TX` | | 8 | 14 | `CON_TX` |
@@ -528,7 +529,7 @@ The Pi 4B has the same three signals, in the same order, on its own **J2** pads.
 
 **Linux / boot configuration:**
 - **Bootloader EEPROM: `POWER_OFF_ON_HALT=1` and `WAKE_ON_GPIO=0`.** The first only works with the
-  second. Without them `CM4_3V3` stays up at halt, and the latch never releases.
+  second. Without them the CM4 stays powered at halt, `RUN` stays high, and the latch never releases.
   - Write them with `rpiboot` (IO board J2 boot jumper + micro-USB).
   - `rpi-eeprom-config` from Linux is off by default on the CM4. Enabling it needs a `[cm4]` block in
     `config.txt`, and on the bench that lost the saved Wi-Fi profile.
