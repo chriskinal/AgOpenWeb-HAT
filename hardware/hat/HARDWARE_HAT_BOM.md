@@ -93,9 +93,8 @@
 
 | Ref | Qty | Part | LCSC | Type | Notes |
 |---|---|---|---|---|---|
-| J1 | 1 | 2 × 20 female 2.54 mm, 8.5 mm (Hong Cheng HC-PM254-8.5H-2x20PZ) | C22373925 | Ext | footprint on top, body fitted underneath; same series as the CM4 IO layout's J2 |
-| J2 (Pi 4B layout) | 1 | 1 × 3 female 2.54 mm SMD, 5 mm (Hanxia HX PM2.54-1x3P TP-YQ) | C42379196 | Ext | **bottom layer**; hand-solder it, with "Add into BOM" off, or JLC adds bottom-side assembly |
-| J2 (CM4 IO layout) | 1 | 1 × 3 female 2.54 mm, 8.5 mm (Hong Cheng HC-PM254-8.5H-1x3PZ-02A) | C22373889 | Ext | footprint on top, body fitted underneath; off-grid |
+| J1 | 1 | 2 × 20 female 2.54 mm, 8.5 mm (Hong Cheng HC-PM254-8.5H-2x20PZ) | C22373925 | Ext | footprint on top, body fitted underneath |
+| J2 | 1 | 1 × 3 female 2.54 mm SMD, 5 mm (Hanxia HX PM2.54-1x3P TP-YQ) | C42379196 | Ext | **bottom layer**; hand-solder it, with "Add into BOM" off, or JLC adds bottom-side assembly |
 | J3 | 1 | 2 × 13 IDC box header, straight, shrouded + keyed, **no latch** (CONNFLY DS1013-26SSiB1-B-0) | C75755 | Ext | 40.64 × 9.12 mm; EasyEDA footprint IDC-TH_DS1013-26SSIB1-B-0. Latched versions (52.5 mm long) don't fit the left strip. |
 | J6 | 1 | 1 × 8 female 2.54 mm (BOOMELE) | C27438 | Ext | EMAX UM981, 8.5 mm body |
 | J7 | 1 | 2 × 14 female **2.0 mm** (Hong Cheng HC-PM200-4.3H-2x14PZ) | C22436146 | Ext | UM982EB, **4.3 mm body**, low stock (~1.1k) |
