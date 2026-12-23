@@ -156,9 +156,10 @@ ENV
   if [ ! -f /etc/aow-hat/linkd.env ]; then
     cat > /etc/aow-hat/linkd.env <<'ENV'
 # Extra aow-linkd options for this unit. Kept across updates.
-# It listens on 127.0.0.1 (AgOpenWeb on this unit) unless told otherwise. "--listen 0.0.0.0" lets
-# a tablet on the unit's network reach it: anyone who can reach port 2323 can then put frames on
-# the implement's bus, so only on a network that is the user's own.
+# It listens on 127.0.0.1 (AgOpenWeb on this unit) unless the ISOBUS page lets tablets on the
+# network connect: that writes network=1 to /etc/aow-hat/linkd.conf, the same as "--listen 0.0.0.0"
+# here. Anyone who can reach port 2323 can then put frames on the implement's bus, so only on a
+# network that is the user's own. An option here wins over linkd.conf.
 # "--can IF" if the ISOBUS channel is not CAN2 (hatcan2).
 AOW_LINKD_OPTS=
 ENV
