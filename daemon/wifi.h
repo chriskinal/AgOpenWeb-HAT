@@ -7,10 +7,12 @@
 // thread: that thread keeps the state the page reads, carries out a change (after the page has
 // had its reply, since a change may take the page's own connection away; a Wi-Fi switch goes back
 // to the connection the unit had if it fails), and the fallback after boot. One thread for both,
-// so the two never change NetworkManager at once.
+// so the two never change NetworkManager at once. Each refresh of the state is about eight nmcli
+// runs, so it is every 3 s only while the Network page reads it, else every 60 s (issue #16).
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <optional>
@@ -51,6 +53,8 @@ private:
     struct EthProfile { std::string uuid, method, address, range; };
 
     void run();
+    void noteRead();
+    bool watched() const;
     void refresh();
     std::vector<Profile> profiles();
     void carryOut(const Job& job);
@@ -70,6 +74,8 @@ private:
     std::optional<eth::Request> pendingEth_;
     bool stopping_ = false;
     bool fallbackDone_ = false;
+    bool refreshNow_ = false;                              // the page came back: refresh now
+    std::chrono::steady_clock::time_point lastRead_{};     // when the page last read the state
     std::thread thread_;
 };
 

@@ -27,8 +27,10 @@ namespace {
 
 constexpr const char* kConf = "/etc/aow-hat/wifi.conf";  // fallback=1|0
 constexpr const char* kRegdom = "/sys/module/cfg80211/parameters/ieee80211_regdom";
-constexpr int kRefreshS = 3;
-constexpr int kScanEvery = 5;          // refreshes
+constexpr int kRefreshS = 3;          // while the Network page is open, and in the boot window
+constexpr int kIdleRefreshS = 60;      // otherwise: each refresh is ~8 nmcli runs (issue #16)
+constexpr int kWatchedS = 15;          // the page asks every 5 s: open if it asked this recently
+constexpr int kScanEvery = 5;          // refreshes, while the page is open
 constexpr int kFallbackAfterS = 90;    // after boot, with no known network found
 constexpr int kBootWindowS = 300;      // a daemon started later than this is not after a boot
 
@@ -125,13 +127,30 @@ WifiControl::~WifiControl() {
     if (thread_.joinable()) thread_.join();
 }
 
+// Under mutex_. The page is reading: after a while unread, refresh at once (the state is up to
+// kIdleRefreshS old), and every kRefreshS from now on.
+void WifiControl::noteRead() {
+    const auto now = std::chrono::steady_clock::now();
+    if (now - lastRead_ > std::chrono::seconds(kWatchedS)) {
+        refreshNow_ = true;
+        wake_.notify_all();
+    }
+    lastRead_ = now;
+}
+
+bool WifiControl::watched() const {
+    return std::chrono::steady_clock::now() - lastRead_ <= std::chrono::seconds(kWatchedS);
+}
+
 wifi::State WifiControl::state() {
     std::lock_guard<std::mutex> lock(mutex_);
+    noteRead();
     return state_;
 }
 
 std::vector<wifi::Seen> WifiControl::seen() {
     std::lock_guard<std::mutex> lock(mutex_);
+    noteRead();
     return seen_;
 }
 
@@ -167,6 +186,7 @@ bool WifiControl::apply(const wifi::Request& r, bool activate, std::string& erro
 
 eth::State WifiControl::ethState() {
     std::lock_guard<std::mutex> lock(mutex_);
+    noteRead();
     return ethState_;
 }
 
@@ -228,11 +248,18 @@ void WifiControl::run() {
     for (;;) {
         std::optional<Job> job;
         std::optional<eth::Request> ethJob;
+        bool scanNow = false;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            wake_.wait_for(lock, std::chrono::seconds(kRefreshS),
-                           [this] { return stopping_ || pending_.has_value() || pendingEth_.has_value(); });
+            // Fast while the page is open or the boot fallback is still to be decided (it acts on
+            // the state at kFallbackAfterS); else slow, with nothing looking.
+            const int waitS = watched() || !fallbackDone_ ? kRefreshS : kIdleRefreshS;
+            wake_.wait_for(lock, std::chrono::seconds(waitS),
+                           [this] { return stopping_ || refreshNow_ || pending_.has_value() || pendingEth_.has_value(); });
             if (stopping_) return;
+            // The networks seen are only for the page: scanned while it is open.
+            scanNow = refreshNow_ || (watched() && refreshes++ % kScanEvery == 0);
+            refreshNow_ = false;
             if (pending_ || pendingEth_) {
                 // The page's reply goes out before the connection it came on may go.
                 wake_.wait_for(lock, std::chrono::seconds(2), [this] { return stopping_; });
@@ -245,7 +272,7 @@ void WifiControl::run() {
         }
         if (job) carryOut(*job);
         if (ethJob) carryOutEthernet(*ethJob);
-        const bool scanNow = refreshes++ % kScanEvery == 0 || job.has_value();
+        scanNow = scanNow || job.has_value();
         refresh();
         if (scanNow) {
             bool ap = false;
