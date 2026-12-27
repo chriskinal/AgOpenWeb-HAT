@@ -128,7 +128,8 @@ The Teensy firmware is not being rewritten and nothing is ported back to it.
   point on, NetworkManager's NAT lets tablets reach the modules, and broadcasts stay on their
   side. Both up at once; set on the Ethernet's own profile (the OS's `netplan-eth0`).
   Wi-Fi power save is off (issue #14): install.sh puts
-  `deploy/99-aow-hat-wifi.conf` in NetworkManager's `conf.d` and turns it off now with `iw`. The unit's hostname is its name on the network (`NAME.local`, avahi-daemon,
+  `deploy/99-aow-hat-wifi.conf` in NetworkManager's `conf.d` and turns it off now with `iw`. Ethernet EEE is off too (issue #17: it lost packets under load and stalled the browser
+  link for 2.6 s): install.sh adds `dtparam=eee=off` to `config.txt` and turns it off now with `ethtool`. The unit's hostname is its name on the network (`NAME.local`, avahi-daemon,
   which install.sh installs if missing): the first install sets `agopenweb` (`--hostname NAME`
   otherwise), the Network page's Unit name card changes it, both through `deploy/aow-hostname`,
   which also switches cloud-init off (it would put the Imager's name back in `/etc/hosts` at

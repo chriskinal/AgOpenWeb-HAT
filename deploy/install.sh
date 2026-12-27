@@ -104,6 +104,17 @@ for w in /sys/class/net/*/wireless; do
     iw dev "$dev" set power_save off 2>/dev/null || echo "warning: could not turn power save off on $dev now; it is off after the next reboot" >&2
   fi
 done
+# Energy-Efficient Ethernet off (issue #17): on the Pi 4 / CM4 PHY its idle wake-up loses packets
+# under bursty load, enough to stall the browser link for seconds. The firmware's switch keeps it
+# off from boot whatever the link partner offers; ethtool turns it off now. Every unit: one
+# without the HAT reaches its AiO board over this cable.
+cfg=/boot/firmware/config.txt
+if [ -f "$cfg" ] && ! grep -q '^dtparam=eee=off' "$cfg"; then
+  printf '# Energy-Efficient Ethernet off (AgOpenWeb-HAT install.sh, issue #17)\ndtparam=eee=off\n' >> "$cfg"
+fi
+if [ -e /sys/class/net/eth0 ] && command -v ethtool >/dev/null; then
+  ethtool --set-eee eth0 eee off 2>/dev/null || true
+fi
 # The access point moved from NetworkManager's 10.42.0.1 to 192.168.5.126, where an AiO board's
 # steer module was. A unit that saved it at the old address is moved; one set to another address
 # on the Network page keeps it. Takes effect the next time the access point comes up.
