@@ -174,7 +174,7 @@ The Teensy firmware is not being rewritten and nothing is ported back to it.
   Per-unit daemon options live in `/etc/aow-hat/daemon.env`, not in the service unit.
 - **Scope:** port every v26 firmware function the HAT hardware supports, web UI included
   (docs/PLAN.md section 2).
-- **Dev CM4:** `chris@192.168.4.217`, passwordless sudo, Trixie Lite with the packaged
+- **Dev CM4:** `chris@agopenweb.local`, passwordless sudo, Trixie Lite with the packaged
   PREEMPT_RT kernel, HAT fitted. Runs `aow-hatd --board hat`, `aow-keymon` and AgOpenWeb
   (headless, UI on port 5174) as services. The hardware watchdog is live while the daemon
   runs: stop the service, do not kill the process. Device names: CAN `hatcan1`-`hatcan3`,

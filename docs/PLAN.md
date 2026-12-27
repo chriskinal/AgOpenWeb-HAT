@@ -417,7 +417,7 @@ Settled on the board, 2026-10-10 (details in the phase 1 record):
 - Device names: GNSS `/dev/ttyAMA5`, RS-232 #1 `/dev/ttyAMA2`, RS-232 #2 `/dev/ttyAMA3`, CAN
   `hatcan1`-`hatcan3`.
 
-The dev CM4 (`chris@192.168.4.217`) runs `aow-hatd --board hat` and `aow-keymon` as services,
+The dev CM4 (`chris@agopenweb.local`) runs `aow-hatd --board hat` and `aow-keymon` as services,
 installed by `deploy/install.sh --hat`. Its `~/AgOpenWeb-HAT` is an rsync copy, not a git
 checkout.
 
