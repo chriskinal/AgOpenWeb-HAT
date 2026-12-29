@@ -15,7 +15,8 @@
 | Kernel | PREEMPT_RT, Raspberry Pi's packaged `linux-image-rpi-v8-rt` (`kernel=kernel8_rt.img` in `config.txt`) | a bounded time to switch the motor off; the packaged build tracks the stock kernel, so nothing to build |
 | Protocol to the app | AgOpenGPS PGN over UDP, loopback | the app treats the HAT like an AiO board; existing boards keep working |
 | Teensy firmware | unchanged | it stays on the AiO boards people own |
-| HAT present? | asked once at install | reliable; the HAT has no ID EEPROM |
+| Where it runs | a Pi 4B or CM4 with the HAT, nothing else (2026-12-29, issue #18; until then the installer asked, and a Pi without the HAT beside an AiO board was a second pattern) | a Pi beside an AiO board only moved AgOpenWeb's backend off the tablet (the drawing is in the tablet's browser either way) and gave AiO users two similar web interfaces; AiO owners run AgOpenWeb's desktop build on the tablet |
+| AgOpenWeb on the unit | its HAT build, `agopenweb-hat-linux-arm64` (AgOpenWeb #1288): same source, headless only, no launcher | the Pi's GPU is no match for a tablet's, and a desktop would share the CPU with the steering loop |
 | Repo | this one, separate from AgOpenWeb | |
 | Language | C++17 | the firmware logic ports with few changes |
 
@@ -295,7 +296,7 @@ in 9 hours under the simulator's load (about 25 every 30 minutes before), and in
 |---|---|---|
 | RTCM forward target configurable (was `192.168.5.255:2233`). **Seen working 2026-10-10:** the nightly sends RTCM to loopback when the HAT is its module; check the code path and whether anything is left to do | `MainViewModel.Ntrip.cs:110-111` | AiO boards on 192.168.5.x |
 | Lock to a loopback module, so 100 Hz packets stop being broadcast on every interface | `UdpCommunicationService` `LockToSubnet` | discovery of LAN modules |
-| Service unit: start after `aow-hatd` when a HAT is fitted | `deploy/linux/agopenweb.service` | installs with no HAT |
+| Service unit: start after `aow-hatd` when a HAT is fitted | `deploy/linux/agopenweb.service` | the desktop build's service install (no HAT) |
 | Service unit: drop `After=`/`Wants=network-online.target`. On the dev unit (SD card, Wi-Fi, 2026-10-19, cloud-init disabled) the app was ready 28.2 s after the kernel started, 16 s of it waiting for Wi-Fi to associate; the daemon was ready at 8.7 s. The app talks to the daemon on loopback and serves its UI to whoever connects, so it needs no LAN to start; NTRIP must cope with the network coming and going anyway. **Done 2026-10-21 (AgOpenWeb #385, nightly 645187a):** app ready at 13.4 s, before Wi-Fi associated (24.4 s); NTRIP retried from 13.0 s and was connected at 27.1 s, RTK fix 4 | `deploy/linux/agopenweb.service` | NTRIP and LAN modules once the network comes up |
 | ISOBUS (section 8), optional: send PGN 241 (section control on/off) and read PGN 240 (the implement's section count and reported states), as AgOpenGPS does for AOG-TaskController | `PgnBuilder`, section control | machine modules on PGN 239/229 |
 | Terminal screen (section 8, "an AgOpenWeb accessory"): send the terminal status PGN (provisional 152: state at 2 Hz, names on change and every 5 s) while a task controller's PGN 240 is heard | `PgnBuilder`, `IsobusTaskControllerService` | AgOpenGPS's own AOG-TaskController, which ignores it |

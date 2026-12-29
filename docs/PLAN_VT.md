@@ -51,7 +51,7 @@ our own protocol, not GVRET; hello, heartbeat, bus status, the 1 s silence rule)
   rtnetlink need no privileges), normal priority, no dependency on `aow-hatd` either way.
   SocketCAN shares `hatcan2` with `aow-hatd`'s ISOBUS work: on the bench the task controller's
   own status screen (0xF7) reached the terminal through it.
-- **Off by default.** The ISOBUS page's switch (below), or `install.sh --hat --gateway` /
+- **Off by default.** The ISOBUS page's switch (below), or `install.sh --gateway` /
   `--no-gateway`; neither flag leaves it as it is (so an update keeps the choice). Its name and
   where it listens are set on the ISOBUS page (below, 0.2.28). Per-unit options in
   `/etc/aow-hat/linkd.env` (`AOW_LINKD_OPTS`), kept across updates, still win over the page.

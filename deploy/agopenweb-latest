@@ -8,8 +8,20 @@
 #                its numbered releases as pre-releases, so GitHub's "latest" can't be used.
 #   --fresh      the most recently published of its numbered releases and its Beta (`beta`):
 #                the freshest AgOpenWeb, what the nightly carries (dev.sh --agopenweb fresh).
+#   --asset TAG  the file of release TAG that a HAT package carries: its HAT build,
+#                agopenweb-hat-linux-arm64.tar.gz (AgOpenWeb #1288); in a release made before it had
+#                one (up to v26.8.1), agopenweb-linux-arm64.tar.gz, then its headless bundle.
 set -euo pipefail
 R=AgOpenGPS-Official/AgOpenWeb
+if [ "${1:-}" = --asset ]; then
+  t="${2:?--asset TAG}"
+  assets=$(gh release view "$t" -R "$R" --json assets -q '.assets[].name')
+  for a in agopenweb-hat-linux-arm64.tar.gz agopenweb-linux-arm64.tar.gz; do
+    if grep -qx "$a" <<<"$assets"; then echo "$a"; exit 0; fi
+  done
+  echo "AgOpenWeb $t has no HAT bundle" >&2
+  exit 1
+fi
 if [ "${1:-}" = --fresh ]; then
   tag=$(gh release list -R "$R" --exclude-drafts -L 100 --json tagName,publishedAt \
           -q '.[] | "\(.publishedAt) \(.tagName)"' |

@@ -18,19 +18,17 @@ receiver NMEA into PANDA/PAOGI and forwards RTCM (`--gnss /dev/ttyUSB0` for a US
 Serves the firmware's web pages on port 80. Nothing drives steering hardware yet.
 The software plan is in [docs/PLAN.md](docs/PLAN.md).
 
-## Two ways to run AgOpenWeb on a Pi
+## What it runs on
 
-| | Hardware | Steering, GNSS, CAN handled by |
-|---|---|---|
-| 1 | 4B or CM4 + AOW HAT | this daemon |
-| 2 | any Pi + an existing AiO board (v4.x / v5.x) on Ethernet | the board's own Teensy firmware |
-
-The installer asks once which one applies. With no HAT the daemon stays disabled.
+A Raspberry Pi 4B or CM4 with the AOW HAT: this daemon does the steering, GNSS and CAN, and
+AgOpenWeb's HAT build (headless) runs beside it, its screen on a tablet's browser. An existing
+AiO board (v4.x / v5.x) needs none of this: run AgOpenWeb's desktop build on the tablet, wired to
+the board, as now.
 
 A HAT release ([Releases](https://github.com/chriskinal/AgOpenWeb-HAT/releases)) carries AgOpenWeb
 too, so the unit's software is one matched set: the `.aowpkg` goes on the unit's System Update page,
 which installs whatever changed (the HAT software, AgOpenWeb, or both) and puts the previous set back
-if the new one does not start. For a new unit, unpack the `.tar.gz` and run `sudo ./install.sh --hat`.
+if the new one does not start. For a new unit, unpack the `.tar.gz` and run `sudo ./install.sh`.
 
 ## Layout
 

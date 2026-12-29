@@ -34,8 +34,10 @@ main() {
     [ -e /run/aow-hat-app-changed ] && appChanged=yes
     if [ -x "$from/install.sh" ]; then
       echo "aow-hat-update: $why; restoring version $old from $from"
+      # --hat: a bundle older than issue #18 asks HAT or no HAT without it.
       "$from/install.sh" --hat --no-record || true
-      if [ "$appChanged" = yes ] && [ ! -f "$from/agopenweb-linux-arm64.tar.gz" ] && [ -d /opt/agopenweb.old ]; then
+      if [ "$appChanged" = yes ] && [ ! -f "$from/agopenweb-hat-linux-arm64.tar.gz" ] && [ ! -f "$from/agopenweb-linux-arm64.tar.gz" ] &&
+         [ -d /opt/agopenweb.old ]; then
         echo "aow-hat-update: restoring AgOpenWeb from /opt/agopenweb.old"
         systemctl stop agopenweb.service || true
         rm -rf /opt/agopenweb && mv /opt/agopenweb.old /opt/agopenweb

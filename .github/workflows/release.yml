@@ -3,7 +3,7 @@
 #
 # Releases the AOW HAT software with AgOpenWeb, as a matched set: ci.yml first (build, unit tests,
 # probes), then the update package built on arm64 in the dev container's image (deploy/package.sh
-# --agopenweb, with AgOpenWeb's headless linux-arm64 tarball, deploy/agopenweb-latest), signed with
+# --agopenweb, with AgOpenWeb's HAT build (linux-arm64, headless), deploy/agopenweb-latest), signed with
 # the release key (the AOW_HAT_SIGNING_KEY secret; its public half is deploy/update-key.pem), then
 # published:
 #   - a tag vX.Y.Z: release vX.Y.Z, version X.Y.Z, with AgOpenWeb's latest numbered release
@@ -15,7 +15,7 @@
 #     and its numbered releases (agopenweb-latest --fresh).
 # Each takes AgOpenWeb as it is when it runs.
 # Each has the signed .aowpkg (the System Update page), the .tar.gz (a first install:
-# sudo ./install.sh --hat) and SHA256SUMS. AgIsoStack++'s pin must be upstream's HEAD for a tagged
+# sudo ./install.sh) and SHA256SUMS. AgIsoStack++'s pin must be upstream's HEAD for a tagged
 # release (CLAUDE.md); a nightly only warns.
 name: release
 
@@ -103,12 +103,14 @@ jobs:
             refs/tags/v*) tag=$(deploy/agopenweb-latest) ;;
             *) tag=$(deploy/agopenweb-latest --fresh) ;;
           esac
-          gh release download "$tag" -R AgOpenGPS-Official/AgOpenWeb -p agopenweb-linux-arm64.tar.gz -D "$RUNNER_TEMP"
+          # Its HAT build; a release made before AgOpenWeb had one: its headless bundle.
+          asset=$(deploy/agopenweb-latest --asset "$tag")
+          gh release download "$tag" -R AgOpenGPS-Official/AgOpenWeb -p "$asset" -O "$RUNNER_TEMP/agopenweb.tar.gz"
           mkdir "$RUNNER_TEMP/app"
-          tar -xzf "$RUNNER_TEMP/agopenweb-linux-arm64.tar.gz" -C "$RUNNER_TEMP/app" agopenweb-linux-arm64/app/AgOpenWeb.Desktop.dll
-          got=$(grep -a -o -m1 -E '[0-9]+\.[0-9]+\.[0-9]+\+[0-9a-f]{7,}(-dirty)?' "$RUNNER_TEMP/app/agopenweb-linux-arm64/app/AgOpenWeb.Desktop.dll" || true)
+          tar -xzf "$RUNNER_TEMP/agopenweb.tar.gz" -C "$RUNNER_TEMP/app" "${asset%.tar.gz}/app/AgOpenWeb.Desktop.dll"
+          got=$(grep -a -o -m1 -E '[0-9]+\.[0-9]+\.[0-9]+\+[0-9a-f]{7,}(-dirty)?' "$RUNNER_TEMP/app/${asset%.tar.gz}/app/AgOpenWeb.Desktop.dll" || true)
           got=${got%%$'\n'*}
-          echo "AgOpenWeb $tag, its build ${got:-unknown}"
+          echo "AgOpenWeb $tag ($asset), its build ${got:-unknown}"
           case "$tag" in
             v*) [ "${got%%+*}" = "${tag#v}" ] || echo "::warning title=AgOpenWeb::release $tag stamps ${got:-no version}" ;;
             *) [ -n "$got" ] || echo "::warning title=AgOpenWeb::release $tag stamps no version" ;;
@@ -123,7 +125,7 @@ jobs:
           umask 077
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/key.pem"
           docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP/key.pem:/key.pem:ro" \
-            -v "$RUNNER_TEMP/agopenweb-linux-arm64.tar.gz:/agopenweb.tar.gz:ro" aow-hat-dev \
+            -v "$RUNNER_TEMP/agopenweb.tar.gz:/agopenweb.tar.gz:ro" aow-hat-dev \
             /src/deploy/package.sh --version "$VERSION" --key /key.pem --out /src/dist --agopenweb /agopenweb.tar.gz
           rm -f "$RUNNER_TEMP/key.pem"
           ls -l dist
@@ -169,7 +171,7 @@ jobs:
           gh release create nightly release/* --prerelease --verify-tag --title "Nightly $VERSION" \
             --notes "Built from main at $GITHUB_SHA ($(git log -1 --format=%cs)), with AgOpenWeb $APP (the freshest of its Beta and its releases). Replaced when main moves or AgOpenWeb publishes a new build (checked hourly). Not a release: for testing.
 
-          Install: the .aowpkg on the unit's System Update page; a new unit: unpack the .tar.gz and run sudo ./install.sh --hat.
+          Install: the .aowpkg on the unit's System Update page; a new unit: unpack the .tar.gz and run sudo ./install.sh.
 
           $(git log -1 --format='Last change: %s')"
       - name: tagged

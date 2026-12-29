@@ -24,14 +24,15 @@ Two things live here:
 The daemon talks to AgOpenWeb in the **AgOpenGPS PGN protocol over UDP on loopback**, so to the app
 the HAT looks like an AiO board.
 
-### Deployment patterns
+### Deployment
 
-| | Hardware | Steering, GNSS, CAN handled by |
-|---|---|---|
-| 1 | CM4 + AOW HAT | `aow-hatd` (this repo) |
-| 2 | any Pi + an existing AiO board (v4.x / v5.x) on Ethernet | the board's own Teensy firmware, unchanged |
-
-**Never assume the HAT is present.** The installer asks once (`deploy/install.sh --hat|--no-hat`).
+One pattern: a Pi 4B or CM4 with the AOW HAT, running `aow-hatd` and AgOpenWeb's HAT build
+(headless only, no launcher; AgOpenWeb #1288). `deploy/install.sh` assumes the HAT (issue #18;
+`--hat` is still accepted, `--no-hat` is refused). A Pi without the HAT beside an AiO board was
+dropped 2026-12-29: it only moved AgOpenWeb's backend off the tablet and gave AiO users two similar
+web interfaces. AiO owners run AgOpenWeb's desktop build on their tablet, and the app keeps
+working with AiO boards on 192.168.5.x exactly as now. The key monitor still acts only when the
+kernel found the HAT's CAN controllers, so a card moved to a Pi without one doesn't power it off.
 The Teensy firmware is not being rewritten and nothing is ported back to it.
 
 ### Related repositories
@@ -102,7 +103,7 @@ The Teensy firmware is not being rewritten and nothing is ported back to it.
   headers in `daemon/isobus_compat/` or `daemon/isobus.cpp` instead. Include the stack's
   headers before any `aow/` header and `#undef` its `LOG_*` macros, as `daemon/isobus.cpp` does.
 - **AOW link gateway (`aow-linkd`, docs/PLAN_VT.md section 2):** its own program and service,
-  off by default (the ISOBUS page's switch, or `install.sh --hat --gateway`). Carries every frame of `hatcan2` to AgOpenWeb's
+  off by default (the ISOBUS page's switch, or `install.sh --gateway`). Carries every frame of `hatcan2` to AgOpenWeb's
   virtual terminal over TCP 2323 (the protocol: SharpIsoTerm `docs/TRANSPORT.md` section 5).
   Its code lives in SharpIsoTerm (`gateway/linux`, MIT), fetched by CMake at a pinned commit that
   follows SharpIsoTerm's main; this repo has its unit, settings and status. Its name and whether tablets on the network may
@@ -148,7 +149,8 @@ The Teensy firmware is not being rewritten and nothing is ported back to it.
   to 82 °C (2026-11-23); under-voltage not yet seen on a unit.
 - **CAN watch:** `daemon/can_watch.cpp` restarts a CAN interface that has frames queued and sends
   none with no bus error (seen once after a bus-off storm; `/api/status` `canRestarts`).
-- **Key monitor:** `deploy/aow-keymon.py`, its own service: key off for 3 s runs `poweroff`.
+- **Key monitor:** `deploy/aow-keymon.py`, its own service: key off for 3 s runs `poweroff`; only
+  once a HAT CAN controller is bound (`mcp251xfd` on spi0.0-0.2), else it waits and never acts.
 - **Updates:** `deploy/package.sh` (on Linux arm64) builds a bundle and a signed `.aowpkg`; the
   System Update page (`/ota`) takes the `.aowpkg`, and `deploy/aow-hat-update`, a separate root
   service, verifies, installs and rolls back. Packages are signed with the release key (Ed25519,
@@ -158,7 +160,7 @@ The Teensy firmware is not being rewritten and nothing is ported back to it.
   key takes one handover package first, signed with that key and carrying the new one:
   `AOW_HAT_SIGNING_KEY=<old key> deploy/dev.sh package --version V --accepted-by <old public key>`.
   A release package carries AgOpenWeb too, as a matched set (`package.sh --agopenweb`, its
-  headless linux-arm64 tarball as it came; `dev.sh package --agopenweb latest`): install.sh
+  HAT build, `agopenweb-hat-linux-arm64.tar.gz`, as it came; `dev.sh package --agopenweb latest`): install.sh
   installs it with AgOpenWeb's own installer only when its files differ from `/opt/agopenweb`
   (`deploy/aow-hat-app-tree`), the updater checks it starts (port 5174) and rolls the set back
   together, and the update page shows the AgOpenWeb installed (`/api/ota/versions`). Uploads

@@ -6,14 +6,16 @@
 # needs cmake, g++, dtc and OpenSSL 3.
 #
 #   deploy/package.sh [--version X.Y.Z] [--key private.pem] [--out DIR] [--accepted-by public.pem]
-#                     [--agopenweb agopenweb-linux-arm64.tar.gz]
+#                     [--agopenweb agopenweb-hat-linux-arm64.tar.gz]
 #
 # --agopenweb puts AgOpenWeb in the package too (a release does: the HAT software and the app as a
-# matched set): its headless Linux arm64 tarball from an AgOpenWeb release, unchanged. install.sh
-# installs it with its own installer when it differs from what is in /opt/agopenweb.
+# matched set): its HAT build from an AgOpenWeb release (headless only, no launcher), unchanged.
+# A release made before AgOpenWeb had one (up to v26.8.1) has its headless bundle instead,
+# agopenweb-linux-arm64, the same layout; from #1290 on that name is the desktop bundle, which is
+# refused. install.sh installs it with its own installer when it differs from /opt/agopenweb.
 #
 # Writes two files:
-#   aow-hat-<version>-linux-arm64.tar.gz   the bundle: unpack and run "sudo ./install.sh --hat"
+#   aow-hat-<version>-linux-arm64.tar.gz   the bundle: unpack and run "sudo ./install.sh"
 #                                          (first install on a new unit)
 #   aow-hat-<version>-linux-arm64.aowpkg   the same bundle, signed, for the System Update page
 #
@@ -85,23 +87,30 @@ install -m 0644 "$BUILD/_deps/sharpisoterm-src/LICENSE" "$B/LICENSES/SharpIsoTer
   echo "commit=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 } > "$B/VERSION"
 
-# AgOpenWeb: checked to be the headless arm64 bundle with the virtual terminal in it, then carried
-# as it came. VERSION gets its version as the app reports it and a hash of its files, which
+# AgOpenWeb: checked to be the HAT (headless) arm64 bundle with the virtual terminal in it, then
+# carried as it came, under its own name. VERSION gets its version as the app reports it and a hash of its files, which
 # install.sh compares with /opt/agopenweb (both by aow-hat-app-tree).
 if [ -n "$APP" ]; then
   A="$STAGE/agopenweb"
   mkdir -p "$A"
   tar -xzf "$APP" -C "$A"
-  APPDIR="$A/agopenweb-linux-arm64"
-  [ -x "$APPDIR/install.sh" ] && [ -f "$APPDIR/agopenweb.service" ] && [ -f "$APPDIR/app/AgOpenWeb.Desktop" ] \
-    || { echo "$APP is not AgOpenWeb's headless Linux bundle (agopenweb-linux-arm64/{install.sh,app/})" >&2; exit 1; }
+  APPNAME=""
+  for n in agopenweb-hat-linux-arm64 agopenweb-linux-arm64; do
+    [ -d "$A/$n" ] && { APPNAME="$n"; break; }
+  done
+  APPDIR="$A/$APPNAME"
+  [ -n "$APPNAME" ] && [ -x "$APPDIR/install.sh" ] && [ -f "$APPDIR/agopenweb.service" ] && [ -f "$APPDIR/app/AgOpenWeb.Desktop" ] \
+    || { echo "$APP is not AgOpenWeb's HAT bundle (agopenweb-hat-linux-arm64/{install.sh,app/})" >&2; exit 1; }
+  # The desktop bundle (launcher by default) under the old name: never on a HAT unit.
+  [ ! -e "$APPDIR/run.sh" ] && [ ! -e "$APPDIR/install-service.sh" ] \
+    || { echo "$APP is AgOpenWeb's desktop bundle, not its HAT build (agopenweb-hat-linux-arm64.tar.gz)" >&2; exit 1; }
   [ "$(od -An -tx1 -j18 -N2 "$APPDIR/app/AgOpenWeb.Desktop" | tr -d ' ')" = b700 ] \
     || { echo "$APP is not for arm64" >&2; exit 1; }
   [ -f "$APPDIR/app/libisoshim.so" ] || { echo "$APP has no libisoshim.so: AgOpenWeb without its virtual terminal" >&2; exit 1; }
   APP_VERSION="$(grep -a -o -m1 -E '[0-9]+\.[0-9]+\.[0-9]+\+[0-9a-f]{7,}(-dirty)?' "$APPDIR/app/AgOpenWeb.Desktop.dll" || true)"
   APP_VERSION="${APP_VERSION%%$'\n'*}"  # the first, if the line had more
   [ -n "$APP_VERSION" ] || { echo "no version found in $APP's AgOpenWeb.Desktop.dll" >&2; exit 1; }
-  install -m 0644 "$APP" "$B/agopenweb-linux-arm64.tar.gz"
+  install -m 0644 "$APP" "$B/$APPNAME.tar.gz"
   {
     echo "agopenweb=$APP_VERSION"
     echo "agopenweb_tree=$("$HERE/aow-hat-app-tree" "$APPDIR/app")"

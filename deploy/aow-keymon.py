@@ -9,12 +9,20 @@ shutdown (design doc section 7). Reads KEY_SENSE (ADC128S102 IN4 on /dev/spidev0
 shuts down again, after the same 3 s. The sense wire (IN2) is logged once at start, and a
 warning goes to the journal if both collapse together (both wires on switched 12 V).
 
+Only with the HAT fitted (issue #18): /dev/spidev0.3 comes from the overlay in config.txt, so it
+is there on a Pi without the HAT too (a card moved to another Pi), where it reads a pin with
+nothing on it, which could look like key off and power the unit down 3 s after every boot. The
+HAT is taken as fitted when the kernel found one of its CAN controllers (mcp251xfd bound to
+spi0.0-0.2, probed early in boot); without one, this waits and never acts.
+
 Sharing /dev/spidev0.3 with the daemon is fine: each ioctl is one complete SPI message, and the
 channel to read is selected inside that same message.
 """
-import array, fcntl, os, struct, subprocess, sys, time
+import array, fcntl, os, signal, struct, subprocess, sys, time
 
 DEV = "/dev/spidev0.3"
+CAN_SPI = ["/sys/bus/spi/devices/spi0.%d/driver" % i for i in range(3)]
+HAT_WAIT_S = 30
 VREF = float(os.environ.get("AOW_ADC_REF", "5.0"))
 PERIOD = 0.25
 OFF_SECONDS = 3.0
@@ -37,7 +45,25 @@ def read_channels(fd):
     r = bytes(rx)
     return [(((r[2 * (c + 1)] << 8) | r[2 * (c + 1) + 1]) & 0xFFF) * VREF / 4096 for c in range(8)]
 
+def hat_fitted():
+    """True once a CAN controller of the HAT is bound to its driver; waits HAT_WAIT_S for it."""
+    deadline = time.monotonic() + HAT_WAIT_S
+    while True:
+        for d in CAN_SPI:
+            try:
+                if os.path.basename(os.readlink(d)) == "mcp251xfd":
+                    return True
+            except OSError:
+                pass
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(1)
+
 def main():
+    if not hat_fitted():
+        log("keymon: no AOW HAT found (no CAN controller on spi0.0-0.2 after %d s): the key is not watched" % HAT_WAIT_S)
+        while True:
+            signal.pause()  # stay up, so Restart=always doesn't start the wait again every 2 s
     fd = open(DEV, 'rb+', buffering=0)
     fcntl.ioctl(fd, SPI_IOC_WR_MODE, struct.pack('B', 3))
     fcntl.ioctl(fd, SPI_IOC_WR_MAX_SPEED_HZ, struct.pack('I', 1000000))

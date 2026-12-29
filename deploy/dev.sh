@@ -8,7 +8,7 @@
 #   deploy/dev.sh build                      configure and build (incremental)
 #   deploy/dev.sh test                       build, then ctest
 #   deploy/dev.sh package --version X.Y.Z    signed .aowpkg and .tar.gz into dist/
-#       [--agopenweb FILE|latest|fresh|beta] with AgOpenWeb in it: its linux-arm64 tarball, or
+#       [--agopenweb FILE|latest|fresh|beta] with AgOpenWeb in it: its HAT tarball, or
 #                                            download AgOpenWeb's latest numbered release (as a
 #                                            tagged release has), the newer of that and its Beta
 #                                            (as the nightly has) or its Beta (needs gh)
@@ -71,8 +71,9 @@ case "$cmd" in
           [ "$app" = latest ] && tag=$("$REPO/deploy/agopenweb-latest")
           [ "$app" = fresh ] && tag=$("$REPO/deploy/agopenweb-latest" --fresh)
           echo "AgOpenWeb $tag"
-          app="$REPO/dist/agopenweb-linux-arm64.tar.gz"
-          gh release download "$tag" -R AgOpenGPS-Official/AgOpenWeb -p agopenweb-linux-arm64.tar.gz -O "$app" --clobber
+          asset=$("$REPO/deploy/agopenweb-latest" --asset "$tag")
+          app="$REPO/dist/$asset"
+          gh release download "$tag" -R AgOpenGPS-Official/AgOpenWeb -p "$asset" -O "$app" --clobber
         fi
         [ -f "$app" ] || { echo "no such file: $app" >&2; exit 1; }
         EXTRA+=(-v "$(cd "$(dirname "$app")" && pwd)/$(basename "$app")":/agopenweb.tar.gz:ro)

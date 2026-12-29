@@ -2,20 +2,21 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 The AgOpenWeb-HAT contributors
 #
-# Installs the AOW HAT daemon. Asks once whether a HAT is fitted.
+# Installs the AOW HAT software on a Pi 4B or CM4 with the AOW HAT fitted (the only way it is
+# deployed: a Pi without the HAT beside an AiO board is not supported, issue #18).
 #
-#   sudo ./install.sh            ask
-#   sudo ./install.sh --hat      HAT fitted: install and enable the daemon
-#   sudo ./install.sh --no-hat   no HAT (existing AiO board over Ethernet): leave it disabled
+#   sudo ./install.sh
 #
-# With --hat, the AOW link gateway (aow-linkd, AgOpenWeb's virtual terminal on the ISOBUS
-# channel) is installed too, and left as it was unless one of these is given (the ISOBUS page
-# has the same switch):
+# --hat is still accepted and does nothing: the updater, and older updaters, pass it.
+#
+# The AOW link gateway (aow-linkd, AgOpenWeb's virtual terminal on the ISOBUS channel) is
+# installed too, and left as it was unless one of these is given (the ISOBUS page has the same
+# switch):
 #   --gateway      enable and start it
 #   --no-gateway   stop and disable it
 #
-# A bundle that carries AgOpenWeb (a release: package.sh --agopenweb) installs it too, with
-# AgOpenWeb's own installer, when it differs from what is in /opt/agopenweb; --no-app leaves the
+# A bundle that carries AgOpenWeb (a release: package.sh --agopenweb, its HAT build) installs it
+# too, with AgOpenWeb's own installer, when it differs from what is in /opt/agopenweb; --no-app leaves the
 # app as it is.
 #
 # The unit's hostname is its name on the network (http://NAME.local/, avahi-daemon, which is
@@ -32,7 +33,6 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONF=/etc/aow-hat.conf
 LIB=/usr/local/lib/aow-hat
-choice=""
 record=yes
 gateway=""
 app=yes
@@ -43,8 +43,8 @@ while [ $# -gt 0 ]; do
   shift
   case "$a" in
     --hostname) [ $# -gt 0 ] || { echo "--hostname needs a name" >&2; exit 2; }; hostname="$1"; shift ;;
-    --hat) choice=yes ;;
-    --no-hat) choice=no ;;
+    --hat) ;;
+    --no-hat) echo "--no-hat: a Pi without the AOW HAT is no longer supported (issue #18); run AgOpenWeb's desktop build on the tablet with the AiO board" >&2; exit 2 ;;
     --no-record) record=no ;;
     --gateway) gateway=yes ;;
     --no-gateway) gateway=no ;;
@@ -59,21 +59,10 @@ if [ -n "$hostname" ] && ! [[ "$hostname" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?
   exit 2
 fi
 
-if [ -z "$choice" ]; then
-  echo "Which hardware does this machine use?"
-  echo "  1) AOW HAT fitted on the CM4 IO Board"
-  echo "  2) An existing AiO board (v4.x / v5.x) connected by Ethernet"
-  read -r -p "Enter 1 or 2: " n
-  case "$n" in
-    1) choice=yes ;;
-    2) choice=no ;;
-    *) echo "no choice made, nothing changed" >&2; exit 1 ;;
-  esac
-fi
-
-# The first install on this unit names it, unless told otherwise.
+# The first install on this unit names it, unless told otherwise. $CONF marks that a first
+# install was made (it held the old HAT/no-HAT choice; nothing reads it).
 [ -f "$CONF" ] || [ -n "$hostname" ] || hostname=agopenweb
-echo "HAT_FITTED=$choice" > "$CONF"
+echo "HAT_FITTED=yes" > "$CONF"
 
 # The unit's name on the network: avahi answers for NAME.local. Installed if missing; on an
 # update without a network it is only a warning, and the unit works on without it.
@@ -106,8 +95,7 @@ for w in /sys/class/net/*/wireless; do
 done
 # Energy-Efficient Ethernet off (issue #17): on the Pi 4 / CM4 PHY its idle wake-up loses packets
 # under bursty load, enough to stall the browser link for seconds. The firmware's switch keeps it
-# off from boot whatever the link partner offers; ethtool turns it off now. Every unit: one
-# without the HAT reaches its AiO board over this cable.
+# off from boot whatever the link partner offers; ethtool turns it off now.
 cfg=/boot/firmware/config.txt
 if [ -f "$cfg" ] && ! grep -q '^dtparam=eee=off' "$cfg"; then
   printf '# Energy-Efficient Ethernet off (AgOpenWeb-HAT install.sh, issue #17)\ndtparam=eee=off\n' >> "$cfg"
@@ -137,7 +125,8 @@ if command -v nmcli >/dev/null; then
   done
 fi
 
-if [ "$choice" = yes ]; then
+# The HAT software, its boot configuration and AgOpenWeb.
+{
   [ -x "$HERE/aow-hatd" ] || { echo "aow-hatd binary not found next to install.sh" >&2; exit 1; }
   install -m 0755 "$HERE/aow-hatd" /usr/local/bin/aow-hatd
   install -m 0755 "$HERE/aow-hatctl" /usr/local/bin/aow-hatctl
@@ -229,15 +218,21 @@ ENV
   # /run/aow-hat-app-changed tells the updater the app was touched: it checks the new one runs,
   # and on a rollback puts the old one back.
   rm -f /run/aow-hat-app-changed
-  if [ "$app" = yes ] && [ -f "$HERE/agopenweb-linux-arm64.tar.gz" ]; then
+  # AgOpenWeb's HAT build (agopenweb-hat-linux-arm64); a bundle made before AgOpenWeb had one
+  # carries its headless bundle under the old name (agopenweb-linux-arm64), the same layout.
+  app_tar=""
+  for t in agopenweb-hat-linux-arm64 agopenweb-linux-arm64; do
+    [ -f "$HERE/$t.tar.gz" ] && { app_tar="$t"; break; }
+  done
+  if [ "$app" = yes ] && [ -n "$app_tar" ]; then
     app_version="$(sed -n 's/^agopenweb=//p' "$HERE/VERSION")"
     if [ "$(sed -n 's/^agopenweb_tree=//p' "$HERE/VERSION")" = "$("$HERE/aow-hat-app-tree" /opt/agopenweb)" ]; then
       echo "AgOpenWeb $app_version is already installed."
     else
       touch /run/aow-hat-app-changed
       app_tmp="$(mktemp -d /var/tmp/aow-hat-app.XXXXXX)"
-      tar --no-same-owner -xzf "$HERE/agopenweb-linux-arm64.tar.gz" -C "$app_tmp"
-      if ! "$app_tmp/agopenweb-linux-arm64/install.sh" --arch arm64 --from "$app_tmp/agopenweb-linux-arm64/app"; then
+      tar --no-same-owner -xzf "$HERE/$app_tar.tar.gz" -C "$app_tmp"
+      if ! "$app_tmp/$app_tar/install.sh" --arch arm64 --from "$app_tmp/$app_tar/app"; then
         rm -rf "$app_tmp"
         echo "AgOpenWeb $app_version could not be installed" >&2
         exit 1
@@ -256,14 +251,4 @@ ENV
     [ -d "$LIB/current" ] && mv "$LIB/current" "$LIB/previous"
     cp -a "$HERE" "$LIB/current"
   fi
-else
-  if systemctl list-unit-files aow-hatd.service >/dev/null 2>&1; then
-    systemctl disable --now aow-hatd.service 2>/dev/null || true
-  fi
-  if systemctl list-unit-files aow-linkd.service >/dev/null 2>&1; then
-    systemctl disable --now aow-linkd.service 2>/dev/null || true
-  fi
-  rm -f /etc/avahi/services/aow-linkd.service /etc/avahi/services/aow-hat-pages.service
-  echo "No HAT: daemon left disabled. AgOpenWeb will use the AiO board on the network."
-fi
-echo "Choice saved in $CONF. Run this script again to change it."
+}
