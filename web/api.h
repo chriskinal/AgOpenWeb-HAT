@@ -17,6 +17,7 @@
 #include "aow/status.h"
 #include "aow/um98x.h"
 #include "aow/ethernet.h"
+#include "aow/setup.h"
 #include "aow/wifi.h"
 #include "server.h"
 
@@ -55,6 +56,21 @@ struct Backend {
     // The Ethernet beside it: client or the module network (aow/ethernet.h), queued the same way.
     virtual bool ethernetState(eth::State&) { return false; }
     virtual bool setEthernet(const eth::Request&, std::string& error) { error = "not available"; return false; }
+    // AOW HAT: the first-boot setup of a unit from the card image (aow/setup.h, the /setup page).
+    struct SetupInfo {
+        bool pending = false;   // not set up: the page may apply
+        bool needUser = true;   // no login yet; else user is the one the unit has
+        std::string user, ssid;  // ssid: the open setup network's, "" if it is not up
+        std::string hostname, country, timezone;  // as the unit has them now
+        std::vector<wifi::Seen> seen;  // networks in range when the setup network started
+        std::string job = "idle", message;  // the request: idle, working, done or failed
+    };
+    virtual bool setupInfo(SetupInfo&) { return false; }
+    virtual bool setupPending() { return false; }  // cheap: asked for every request
+    // Checks the request and queues it; false with the reason if it cannot.
+    virtual bool applySetup(const setup::Request&, std::string& error) { error = "not available"; return false; }
+    virtual std::vector<std::pair<std::string, std::string>> countries() { return {}; }  // code, name
+    virtual std::string countryForZone(const std::string&) { return ""; }
     // AOW HAT: the host's CPU temperature, under-voltage and throttling (aow/cpu_health.h).
     virtual CpuHealth cpuHealth() { return {}; }
     virtual void restart() = 0;  // restart the daemon (the firmware rebooted the Teensy)

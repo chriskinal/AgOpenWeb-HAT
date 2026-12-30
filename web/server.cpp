@@ -462,6 +462,8 @@ void Server::handleHttp(Conn& c) {
         resp = Response::text("Bad Request", 400);
     } else if (!complete) {
         return;
+    } else if (intercept && intercept(r, resp)) {
+        c.upload = Request{};  // an upload refused before its body: the connection closes
     } else if (!c.upload.bodyFile.empty()) {
         const Upload& up = uploads_[c.upload.path];
         if (c.bodyLeft > up.maxBytes) {

@@ -80,12 +80,12 @@ def main():
 
     for path, marker in [("/", "AgOpenWeb HAT"), ("/device", "invertWorkSwitch"), ("/eventlogger", "serialLevel"),
                          ("/logs", ":8083"), ("/network", "/api/wifi"), ("/ota", ".aowpkg"), ("/isobus", "/api/isobus"), ("/serial", "/api/serial"), ("/touch.css", "{"),
-                         ("/dialog.js", "uiConfirm")]:
+                         ("/dialog.js", "uiConfirm"), ("/setup", "/api/setup")]:
         code, ctype, body = http(base, path)
         check(code == 200 and marker in body, "GET %-14s %d %s, %d bytes" % (path, code, ctype.split(";")[0], len(body)))
     # In an AgOpenWeb web card (an iframe sandboxed without allow-modals) the browser's alert() and
     # confirm() do nothing: the pages use /dialog.js instead (Docs/ADD_ON_CARDS.md in AgOpenWeb).
-    blocked = [p for p in ("/", "/device", "/eventlogger", "/logs", "/network", "/ota", "/isobus", "/serial", "/can", "/can/upload", "/um98x-config")
+    blocked = [p for p in ("/", "/device", "/eventlogger", "/logs", "/network", "/ota", "/isobus", "/serial", "/can", "/can/upload", "/um98x-config", "/setup")
                if re.search(r"(?<![\w.])(alert|confirm|prompt)\(", http(base, p)[2])]
     check(not blocked, "no browser dialogs, which a web card blocks: %s" % (", ".join(blocked) or "none"))
 
@@ -97,6 +97,9 @@ def main():
           "/api/ota/versions: AgOpenWeb %s, package had %s" % (ver.get("agopenweb") or "none", ver.get("agopenwebPackaged") or "none"))
     wifi = json.loads(http(base, "/api/wifi")[2])
     check("mode" in wifi and "ap" in wifi, "/api/wifi: %s, %s" % (wifi["mode"], (wifi["ssid"] or "not connected") if wifi["available"] else wifi["unavailable"]))
+    setup = json.loads(http(base, "/api/setup")[2])
+    check(setup.get("pending") is False and len(setup.get("countries", [])) > 0,
+          "/api/setup: set up (no setup mark), %d countries" % len(setup.get("countries", [])))
     eth = json.loads(http(base, "/api/ethernet")[2])
     check("mode" in eth and "address" in eth, "/api/ethernet: %s, %s" % (eth["mode"], (eth["ip"] or "no address") if eth["available"] else eth["unavailable"]))
     dev = json.loads(http(base, "/api/device/settings")[2])

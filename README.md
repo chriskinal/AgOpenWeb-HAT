@@ -28,7 +28,27 @@ the board, as now.
 A HAT release ([Releases](https://github.com/chriskinal/AgOpenWeb-HAT/releases)) carries AgOpenWeb
 too, so the unit's software is one matched set: the `.aowpkg` goes on the unit's System Update page,
 which installs whatever changed (the HAT software, AgOpenWeb, or both) and puts the previous set back
-if the new one does not start. For a new unit, unpack the `.tar.gz` and run `sudo ./install.sh`.
+if the new one does not start.
+
+A new unit: the release's card image, `aow-hat-X.Y.Z-arm64.img.xz`, is Raspberry Pi OS Lite
+(64-bit) with the HAT software and AgOpenWeb already installed.
+
+1. Write it to a card with [balenaEtcher](https://etcher.balena.io/) or
+   [Raspberry Pi Imager](https://www.raspberrypi.com/software/) ("Use custom"), fit the card and
+   power the unit.
+2. On a phone or tablet, join the Wi-Fi network `AOWHAT-XXXX` (open, no password). The setup page
+   opens as the network's sign-in page; if it does not, browse to `http://192.168.5.126/setup`.
+3. Give the unit a name, a login, its country and time zone, and choose how tablets connect: the
+   unit's own Wi-Fi (with a password of your choice) or the farm's Wi-Fi. Finish, and the page
+   says where to find AgOpenWeb (`http://192.168.5.126:5174` on the unit's Wi-Fi, or
+   `http://NAME.local:5174` on the farm's).
+
+Raspberry Pi Imager users can also set the unit up in Imager instead: App Options, Content
+Repository, custom URL
+`https://github.com/chriskinal/AgOpenWeb-HAT/releases/latest/download/aow-hat-os-list.json`, then
+Raspberry Pi 4, AgOpenWeb HAT, and the user, Wi-Fi and SSH in Imager's settings as for Pi OS. A
+unit given a Wi-Fi network there skips the setup page. Or, on a Pi OS Lite card of your own:
+unpack the release's `.tar.gz` and run `sudo ./install.sh`.
 
 ## Layout
 
@@ -42,6 +62,7 @@ if the new one does not start. For a new unit, unpack the `.tar.gz` and run `sud
 | `third_party/` | ArduinoJson (MIT) |
 | `tests/` | unit tests for core |
 | `deploy/` | installer and systemd unit |
+| `image/` | the card image: a pi-gen stage and `build.sh` |
 | `hardware/hat/` | the HAT board: design, netlist, BOM, open issues |
 | `hardware/aio/` | the earlier AiO board design (parked), with its EasyEDA parts and exports |
 | `hardware/tools/` | schematic and PCB audit scripts, EasyEDA net-colouring extension |

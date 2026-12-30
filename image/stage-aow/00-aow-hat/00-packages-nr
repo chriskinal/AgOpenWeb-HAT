@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The AgOpenWeb-HAT contributors
+#
+# What the HAT software and AgOpenWeb need beyond Pi OS Lite, installed before the release bundle
+# so their installers find it here and need no network at first boot.
+# The PREEMPT_RT kernel: install.sh selects it in config.txt.
+linux-image-rpi-v8-rt
+# install.sh: Wi-Fi power save, Ethernet EEE, the unit's name; the updater: signatures, checks.
+iw
+ethtool
+avahi-daemon
+openssl
+curl
+# The key monitor.
+python3
+# AgOpenWeb (self-contained .NET): ICU, and SkiaSharp's native libraries.
+libicu76
+libfontconfig1
+libgl1

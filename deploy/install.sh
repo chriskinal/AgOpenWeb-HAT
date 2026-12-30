@@ -24,6 +24,13 @@
 # NAME, then or later (--hostname "$(hostname)" keeps the one it has). The Network page changes it
 # too. Later installs and updates leave it alone.
 #
+# --image: building a card image (image/build.sh, pi-gen), in the image's chroot. Everything is
+# installed and enabled but nothing is started, and the unit's name, Wi-Fi and Ethernet are left to
+# the image and to Raspberry Pi Imager's settings (cloud-init, at the card's first boot). The unit
+# is marked not set up (/etc/aow-hat/setup-pending): unless Imager's settings gave it a Wi-Fi
+# network, it starts the open setup network AOWHAT-XXXX at first boot and the setup page (/setup)
+# sets it up (aow-hatd, core/include/aow/setup.h).
+#
 # Run from a bundle (deploy/package.sh) or from the repo's deploy/ with a built aow-hatd beside
 # it. From a bundle, the bundle is kept in /usr/local/lib/aow-hat/current and the one before it
 # in .../previous, which is what the updater rolls back to. --no-record skips that (the
@@ -37,6 +44,7 @@ record=yes
 gateway=""
 app=yes
 hostname=""
+image=no
 
 while [ $# -gt 0 ]; do
   a="$1"
@@ -49,6 +57,7 @@ while [ $# -gt 0 ]; do
     --gateway) gateway=yes ;;
     --no-gateway) gateway=no ;;
     --no-app) app=no ;;
+    --image) image=yes ;;
     *) echo "unknown option: $a" >&2; exit 2 ;;
   esac
 done
@@ -59,9 +68,14 @@ if [ -n "$hostname" ] && ! [[ "$hostname" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?
   exit 2
 fi
 
-# The first install on this unit names it, unless told otherwise. $CONF marks that a first
+[ "$image" = no ] || [ -z "$hostname" ] || { echo "--hostname with --image: the image's name is set by image/build.sh" >&2; exit 2; }
+# Only on a running unit: in an image's chroot, systemctl only enables.
+live() { [ "$image" = yes ] || "$@"; }
+
+# The first install on this unit names it, unless told otherwise (an image is named by pi-gen,
+# and Imager may rename it: aow-hostname would switch off the cloud-init that does that). $CONF marks that a first
 # install was made (it held the old HAT/no-HAT choice; nothing reads it).
-[ -f "$CONF" ] || [ -n "$hostname" ] || hostname=agopenweb
+[ -f "$CONF" ] || [ -n "$hostname" ] || [ "$image" = yes ] || hostname=agopenweb
 echo "HAT_FITTED=yes" > "$CONF"
 
 # The unit's name on the network: avahi answers for NAME.local. Installed if missing; on an
@@ -74,7 +88,8 @@ if ! dpkg-query -W -f='${Status}' avahi-daemon 2>/dev/null | grep -q 'ok install
     echo "warning: avahi-daemon could not be installed (no network?); NAME.local will not work until it is" >&2
   fi
 fi
-systemctl enable --now avahi-daemon.service 2>/dev/null || true
+systemctl enable avahi-daemon.service 2>/dev/null || true
+live systemctl start avahi-daemon.service 2>/dev/null || true
 install -d "$LIB"
 install -m 0755 "$HERE/aow-hostname" "$LIB/aow-hostname"
 [ -z "$hostname" ] || "$LIB/aow-hostname" "$hostname"
@@ -85,8 +100,10 @@ install -m 0755 "$HERE/aow-hostname" "$LIB/aow-hostname"
 if [ -d /etc/NetworkManager ]; then
   install -d /etc/NetworkManager/conf.d
   install -m 0644 "$HERE/99-aow-hat-wifi.conf" /etc/NetworkManager/conf.d/99-aow-hat-wifi.conf
+  # The Ethernet's client defaults (below), for connections made later too.
+  install -m 0644 "$HERE/98-aow-hat-eth0.conf" /etc/NetworkManager/conf.d/98-aow-hat-eth0.conf
 fi
-for w in /sys/class/net/*/wireless; do
+[ "$image" = yes ] || for w in /sys/class/net/*/wireless; do
   [ -e "$w" ] || continue
   dev="$(basename "$(dirname "$w")")"
   if command -v iw >/dev/null; then
@@ -100,21 +117,22 @@ cfg=/boot/firmware/config.txt
 if [ -f "$cfg" ] && ! grep -q '^dtparam=eee=off' "$cfg"; then
   printf '# Energy-Efficient Ethernet off (AgOpenWeb-HAT install.sh, issue #17)\ndtparam=eee=off\n' >> "$cfg"
 fi
-if [ -e /sys/class/net/eth0 ] && command -v ethtool >/dev/null; then
+if [ "$image" = no ] && [ -e /sys/class/net/eth0 ] && command -v ethtool >/dev/null; then
   ethtool --set-eee eth0 eee off 2>/dev/null || true
 fi
 # The access point moved from NetworkManager's 10.42.0.1 to 192.168.5.126, where an AiO board's
 # steer module was. A unit that saved it at the old address is moved; one set to another address
 # on the Network page keeps it. Takes effect the next time the access point comes up.
-if command -v nmcli >/dev/null &&
+if [ "$image" = no ] && command -v nmcli >/dev/null &&
    [ "$(nmcli -g ipv4.addresses connection show aow-ap 2>/dev/null)" = "10.42.0.1/24" ]; then
   nmcli connection modify aow-ap ipv4.addresses 192.168.5.126/24 &&
     echo "Access point moved to 192.168.5.126 (from 10.42.0.1); in use from its next start."
 fi
 # Ethernet as a client (DHCP, as the OS sets it up): a link-local address when no router answers,
 # so a laptop on the cable still finds NAME.local. The Network page's Ethernet card sets the same;
-# its module network (a fixed address) is left as it is.
-if command -v nmcli >/dev/null; then
+# its module network (a fixed address) is left as it is. An image has no connection yet: Imager's
+# network-config makes it at first boot, and the next update sets this on it.
+if [ "$image" = no ] && command -v nmcli >/dev/null; then
   nmcli -t -f UUID,TYPE connection show 2>/dev/null | while IFS=: read -r uuid type; do
     [ "$type" = 802-3-ethernet ] || continue
     [ "$(nmcli -g ipv4.method connection show uuid "$uuid" 2>/dev/null)" = auto ] || continue
@@ -145,6 +163,7 @@ fi
   install -d /usr/share/aow-hat/can-config
   install -m 0644 "$HERE"/can-config/*.json /usr/share/aow-hat/can-config/
   install -d /etc/aow-hat
+  [ "$image" = no ] || : > /etc/aow-hat/setup-pending
   # Options that belong to this unit, not to the software: never overwritten by an update.
   if [ ! -f /etc/aow-hat/daemon.env ]; then
     cat > /etc/aow-hat/daemon.env <<'ENV'
@@ -202,15 +221,15 @@ ENV
   systemctl disable hciuart 2>/dev/null || true
   systemctl daemon-reload
   systemctl enable aow-hatd.service aow-keymon.service
-  systemctl restart aow-keymon.service
-  systemctl restart aow-hatd.service  # a reinstall must run the new binary
-  echo "HAT daemon installed and started."
+  live systemctl restart aow-keymon.service
+  live systemctl restart aow-hatd.service  # a reinstall must run the new binary
+  if [ "$image" = yes ]; then echo "HAT daemon installed (starts at boot)."; else echo "HAT daemon installed and started."; fi
   case "$gateway" in
-    yes) systemctl enable aow-linkd.service; systemctl restart aow-linkd.service; echo "AOW link gateway enabled and started." ;;
+    yes) systemctl enable aow-linkd.service; live systemctl restart aow-linkd.service; echo "AOW link gateway enabled and started." ;;
     no) systemctl disable --now aow-linkd.service 2>/dev/null || true
         rm -f /etc/avahi/services/aow-linkd.service  # its announcement (aow-hatd writes it)
         echo "AOW link gateway disabled." ;;
-    *) systemctl try-restart aow-linkd.service ;;  # running: run the new binary
+    *) live systemctl try-restart aow-linkd.service ;;  # running: run the new binary
   esac
   # AgOpenWeb, when the bundle carries it: only when its files differ from /opt/agopenweb, so an
   # update that changes only the HAT software does not restart the app. Its installer keeps the
@@ -238,10 +257,10 @@ ENV
         exit 1
       fi
       rm -rf "$app_tmp"
-      echo "AgOpenWeb $app_version installed and started."
+      if [ "$image" = yes ]; then echo "AgOpenWeb $app_version installed (starts at boot)."; else echo "AgOpenWeb $app_version installed and started."; fi
     fi
   fi
-  if [ "$reboot_needed" = yes ]; then
+  if [ "$reboot_needed" = yes ] && [ "$image" = no ]; then
     touch /run/aow-hat-reboot-needed
     echo "Boot files changed: reboot to load the HAT overlays and the RT kernel."
   fi

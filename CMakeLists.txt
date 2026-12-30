@@ -59,6 +59,7 @@ add_library(aow_core
   core/src/loop_timing.cpp
   core/src/cpu_health.cpp
   core/src/wifi.cpp
+  core/src/setup.cpp
   core/src/ethernet.cpp
   core/src/can/teensy_compat.cpp
   core/src/can/CANConfigParser.cpp
@@ -79,12 +80,12 @@ find_package(Threads REQUIRED)
 # daemon: Linux only (the HAT drivers need spidev, SocketCAN, termios).
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_executable(aow-hatd daemon/main.cpp daemon/linux_io.cpp daemon/shared.cpp daemon/web_thread.cpp
-    daemon/isobus.cpp daemon/can_watch.cpp daemon/serial_hub.cpp daemon/serial_reader.cpp daemon/wifi.cpp
+    daemon/isobus.cpp daemon/can_watch.cpp daemon/serial_hub.cpp daemon/serial_reader.cpp daemon/wifi.cpp daemon/proc.cpp daemon/setup.cpp
     boards/hat/hat_board.cpp boards/hat/hat_leds.cpp boards/hat/hat_piezo.cpp)
   target_include_directories(aow-hatd PRIVATE boards/hat daemon)
   set(AOW_VERSION "${PROJECT_VERSION}" CACHE STRING "Version reported by aow-hatd and stamped on update packages")
   target_compile_definitions(aow-hatd PRIVATE AOW_VERSION="${AOW_VERSION}")
-  target_link_libraries(aow-hatd PRIVATE aow_core aow_web Threads::Threads)
+  target_link_libraries(aow-hatd PRIVATE aow_core aow_web Threads::Threads crypt)  # crypt: the setup's login (daemon/setup.cpp)
   if(AOW_ISOBUS)
     target_compile_definitions(aow-hatd PRIVATE AOW_ISOBUS=1)
     # AOG-TaskController's task controller, unmodified, with the daemon's stand-ins for the two
@@ -134,7 +135,7 @@ if(AOW_ISOBUS)
 endif()
 
 enable_testing()
-foreach(t pgn wifi ethernet app_link helper_status gnss gnss_link imu port_monitor serial_detect log settings steer steer_motor can can_stall gvret um98x ins_setup indicators loop_timing cpu_health web_server web_api hat_leds)
+foreach(t pgn wifi setup ethernet app_link helper_status gnss gnss_link imu port_monitor serial_detect log settings steer steer_motor can can_stall gvret um98x ins_setup indicators loop_timing cpu_health web_server web_api hat_leds)
   add_executable(test_${t} tests/test_${t}.cpp)
   target_link_libraries(test_${t} PRIVATE aow_web)
   target_include_directories(test_${t} PRIVATE boards/hat)

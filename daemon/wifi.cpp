@@ -3,12 +3,7 @@
 
 #include "wifi.h"
 
-#include <fcntl.h>
-#include <poll.h>
 #include <pthread.h>
-#include <signal.h>
-#include <spawn.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include <chrono>
@@ -17,9 +12,9 @@
 #include <fstream>
 
 #include "aow/log.h"
+#include "proc.h"
+#include "setup.h"
 #include "shared.h"
-
-extern char** environ;
 
 namespace aow {
 
@@ -34,61 +29,9 @@ constexpr int kScanEvery = 5;          // refreshes, while the page is open
 constexpr int kFallbackAfterS = 90;    // after boot, with no known network found
 constexpr int kBootWindowS = 300;      // a daemon started later than this is not after a boot
 
-// Runs a program without a shell; its output (stdout and stderr) in out. Its exit status, or -1
-// if it could not be run or took longer than timeoutS (it is then killed).
-int spawn(const wifi::Args& args, std::string* out = nullptr, int timeoutS = 10) {
-    int fds[2];
-    if (pipe2(fds, O_CLOEXEC) != 0) return -1;
-    posix_spawn_file_actions_t fa;
-    posix_spawn_file_actions_init(&fa);
-    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
-    posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
-    posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
-    std::vector<char*> argv;
-    for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
-    argv.push_back(nullptr);
-    // nmcli's messages in English, whatever the unit's locale: they are shown on the page.
-    std::vector<char*> env;
-    for (char** e = environ; *e; ++e)
-        if (std::strncmp(*e, "LC_ALL=", 7) && std::strncmp(*e, "LANG=", 5)) env.push_back(*e);
-    static char lcAll[] = "LC_ALL=C";
-    env.push_back(lcAll);
-    env.push_back(nullptr);
-    pid_t pid = -1;
-    const int rc = posix_spawnp(&pid, argv[0], &fa, nullptr, argv.data(), env.data());
-    posix_spawn_file_actions_destroy(&fa);
-    close(fds[1]);
-    if (rc != 0) {
-        close(fds[0]);
-        return -1;
-    }
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeoutS);
-    bool timedOut = false;
-    char buf[1024];
-    for (;;) {
-        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
-        if (left <= 0) { timedOut = true; break; }
-        pollfd p{fds[0], POLLIN, 0};
-        if (poll(&p, 1, static_cast<int>(left)) <= 0) continue;
-        const ssize_t n = read(fds[0], buf, sizeof buf);
-        if (n <= 0) break;
-        if (out) out->append(buf, static_cast<size_t>(n));
-    }
-    close(fds[0]);
-    if (timedOut) kill(pid, SIGKILL);
-    int status = 0;
-    if (waitpid(pid, &status, 0) != pid || timedOut) return -1;
-    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-}
-
-// nmcli's message, one line, for the page: "Error: " and trailing whitespace dropped.
-std::string message(std::string s) {
-    while (!s.empty() && (s.back() == '\n' || s.back() == ' ')) s.pop_back();
-    const size_t nl = s.rfind('\n');
-    if (nl != std::string::npos) s = s.substr(nl + 1);
-    if (s.rfind("Error: ", 0) == 0) s = s.substr(7);
-    return s.empty() ? "no reason given" : s;
-}
+// nmcli and friends, without a shell (daemon/proc.h).
+int spawn(const wifi::Args& args, std::string* out = nullptr, int timeoutS = 10) { return proc::run(args, out, timeoutS); }
+std::string message(std::string s) { return proc::message(std::move(s)); }
 
 double uptimeS() {
     std::ifstream in("/proc/uptime");
@@ -160,7 +103,7 @@ bool WifiControl::apply(const wifi::Request& r, bool activate, std::string& erro
         error = state_.unavailable.empty() ? "Wi-Fi is not available" : state_.unavailable;
         return false;
     }
-    if (pending_ || pendingEth_ || state_.job == "switching" || ethState_.job == "switching") {
+    if (busy()) {
         error = "A network change is already under way";
         return false;
     }
@@ -196,7 +139,7 @@ bool WifiControl::applyEthernet(const eth::Request& r, std::string& error) {
         error = ethState_.unavailable.empty() ? "Ethernet is not available" : ethState_.unavailable;
         return false;
     }
-    if (pending_ || pendingEth_ || state_.job == "switching" || ethState_.job == "switching") {
+    if (busy()) {
         error = "A network change is already under way";
         return false;
     }
@@ -208,6 +151,12 @@ bool WifiControl::applyEthernet(const eth::Request& r, std::string& error) {
     ethState_.message = "Changing shortly";
     wake_.notify_all();
     return true;
+}
+
+// Under mutex_.
+bool WifiControl::busy() const {
+    return pending_ || pendingEth_ || pendingSetup_ || state_.job == "switching" || ethState_.job == "switching" ||
+           setup_.job == "working";
 }
 
 bool WifiControl::setFallback(bool on, std::string& error) {
@@ -244,10 +193,12 @@ void WifiControl::run() {
         std::lock_guard<std::mutex> lock(mutex_);
         fallbackDone_ = !afterBoot;
     }
+    startSetup();
     int refreshes = 0;
     for (;;) {
         std::optional<Job> job;
         std::optional<eth::Request> ethJob;
+        std::optional<setup::Request> setupJob;
         bool scanNow = false;
         {
             std::unique_lock<std::mutex> lock(mutex_);
@@ -255,12 +206,12 @@ void WifiControl::run() {
             // the state at kFallbackAfterS); else slow, with nothing looking.
             const int waitS = watched() || !fallbackDone_ ? kRefreshS : kIdleRefreshS;
             wake_.wait_for(lock, std::chrono::seconds(waitS),
-                           [this] { return stopping_ || refreshNow_ || pending_.has_value() || pendingEth_.has_value(); });
+                           [this] { return stopping_ || refreshNow_ || pending_ || pendingEth_ || pendingSetup_; });
             if (stopping_) return;
             // The networks seen are only for the page: scanned while it is open.
             scanNow = refreshNow_ || (watched() && refreshes++ % kScanEvery == 0);
             refreshNow_ = false;
-            if (pending_ || pendingEth_) {
+            if (pending_ || pendingEth_ || pendingSetup_) {
                 // The page's reply goes out before the connection it came on may go.
                 wake_.wait_for(lock, std::chrono::seconds(2), [this] { return stopping_; });
                 if (stopping_) return;
@@ -268,10 +219,13 @@ void WifiControl::run() {
                 pending_.reset();
                 ethJob = std::move(pendingEth_);
                 pendingEth_.reset();
+                setupJob = std::move(pendingSetup_);
+                pendingSetup_.reset();
             }
         }
         if (job) carryOut(*job);
         if (ethJob) carryOutEthernet(*ethJob);
+        if (setupJob) carryOutSetup(*setupJob);
         scanNow = scanNow || job.has_value();
         refresh();
         if (scanNow) {
@@ -399,6 +353,21 @@ void WifiControl::finish(const char* job, const std::string& msg) {
     state_.message = msg;
 }
 
+// The state of a profile active on wlan0: "activating", "activated", ...; "" if it is not.
+std::string WifiControl::activeState(const std::string& uuid) {
+    std::string out;
+    if (spawn({"nmcli", "-t", "-f", "UUID,DEVICE,STATE", "connection", "show", "--active"}, &out) != 0) return "";
+    size_t at = 0;
+    while (at < out.size()) {
+        size_t end = out.find('\n', at);
+        if (end == std::string::npos) end = out.size();
+        const std::vector<std::string> f = wifi::splitTerse(out.substr(at, end - at));
+        at = end + 1;
+        if (f.size() >= 3 && f[0] == uuid && f[1] == wifi::kDevice) return f[2];
+    }
+    return "";
+}
+
 void WifiControl::carryOut(const Job& job) {
     const wifi::Request& r = job.request;
     std::vector<Profile> all = profiles();
@@ -476,10 +445,25 @@ void WifiControl::carryOut(const Job& job) {
         // An access point does not scan: take it down and look around first.
         spawn({"nmcli", "connection", "down", "uuid", previous}, nullptr, 15);
         spawn({"nmcli", "device", "wifi", "rescan", "ifname", wifi::kDevice});
-        std::this_thread::sleep_for(std::chrono::seconds(5));
+    }
+    // With the Wi-Fi free, NetworkManager joins the network by itself (the profile autoconnects).
+    // Bringing it up again then would drop that and start over, and a router may refuse the quick
+    // re-association (seen at the first setup on hardware: status 16 for 45 s). So wait for it
+    // first; "up" only if it has not started within 10 s.
+    bool joined = false;
+    if (previous.empty() || previousAp) {
+        for (int i = 0; i < 60; ++i) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            const std::string st = activeState(uuid);
+            if (st == "activated") {
+                joined = true;
+                break;
+            }
+            if (st.empty() && i >= 10) break;
+        }
     }
     out.clear();
-    if (spawn(wifi::upArgs(uuid, 45), &out, 60) == 0) {
+    if (joined || spawn(wifi::upArgs(uuid, 45), &out, 60) == 0) {
         if (ap) spawn(wifi::apAutoconnectArgs(false));
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -490,7 +474,11 @@ void WifiControl::carryOut(const Job& job) {
     }
     if (created) spawn({"nmcli", "connection", "delete", "uuid", uuid});
     const std::string back = goBack();
-    finish("failed", "Could not join \"" + r.ssid + "\" (" + message(out) + ")" + (back.empty() ? "" : "; " + back));
+    // A wrong password ends as "Secrets were required, but not provided".
+    const std::string why = out.find("Secrets were required") != std::string::npos || out.find("no-secrets") != std::string::npos
+                                ? "the network did not accept the password"
+                                : message(out);
+    finish("failed", "Could not join \"" + r.ssid + "\" (" + why + ")" + (back.empty() ? "" : "; " + back));
 }
 
 WifiControl::EthProfile WifiControl::ethProfile() {
@@ -626,6 +614,223 @@ void WifiControl::watchFallback() {
     } else {
         finish("failed", "No known network found after boot, and the fallback access point did not start (" + message(out) + ")");
     }
+}
+
+// The first-boot setup (aow/setup.h). A unit from the card image, at its first start: Imager's
+// settings gave it a Wi-Fi network (no setup), or the open setup access point comes up.
+void WifiControl::startSetup() {
+    if (!setup::pending()) return;
+    // cloud-init applies Imager's settings early in the first boot: wait for it, so a Wi-Fi
+    // network it set up is seen (quick once it has run; at most 3 minutes).
+    if (access("/usr/bin/cloud-init", X_OK) == 0) spawn({"cloud-init", "status", "--wait"}, nullptr, 180);
+    // NetworkManager, and the Wi-Fi in it, may come up after the daemon at boot: up to a minute.
+    wifi::State s;
+    for (int i = 0; i < 30; ++i) {
+        refresh();
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            s = state_;
+            if (stopping_) return;
+        }
+        if (s.available || s.unavailable == "NetworkManager (nmcli) is not installed on this unit") break;
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+    }
+    const setup::Login login = setup::login();
+    if (!s.known.empty()) {
+        setup::clearPending();
+        LOG_NOTICE(Network, "Setup: Raspberry Pi Imager's settings gave this unit its Wi-Fi (\"%s\"): no setup needed",
+                   s.known.front().c_str());
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        setup_.pending = true;
+        setup_.needUser = !login.ready;
+        setup_.user = login.ready ? login.name : "";
+        fallbackDone_ = true;  // the setup's own access point instead of the fallback
+    }
+    if (!s.available) {
+        LOG_WARNING(Network, "Setup: this unit is not set up and has no Wi-Fi for the setup network (%s): open http://%s.local/setup over the Ethernet",
+                    s.unavailable.c_str(), s.hostname.c_str());
+        return;
+    }
+    setup::unblockWifi();
+    // The networks in range, for the page's farm Wi-Fi list. An access point does not scan, and
+    // one may be up when the daemon restarts in setup mode (after an update, or a setup that
+    // failed): the Wi-Fi is freed first. Scanned twice if the first finds nothing.
+    spawn({"nmcli", "device", "disconnect", wifi::kDevice}, nullptr, 15);
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        spawn({"nmcli", "device", "wifi", "rescan", "ifname", wifi::kDevice});
+        std::this_thread::sleep_for(std::chrono::seconds(6));
+        std::string out;
+        if (spawn({"nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "device", "wifi", "list", "ifname", wifi::kDevice, "--rescan", "no"}, &out) != 0)
+            continue;
+        std::vector<wifi::Seen> seen = wifi::parseScan(out);
+        if (seen.empty()) continue;
+        LOG_NOTICE(Network, "Setup: %zu Wi-Fi networks in range", seen.size());
+        std::lock_guard<std::mutex> lock(mutex_);
+        setup_.seen = std::move(seen);
+        break;
+    }
+    openSetupAp();
+}
+
+// The open setup network, with the sign-in page for phones; again after a setup that failed, so
+// the way back in is the one the user already knows.
+bool WifiControl::openSetupAp() {
+    std::string error, out;
+    if (!setup::writeCaptiveDns(error)) LOG_WARNING(Network, "Setup: no sign-in page for phones (%s)", error.c_str());
+    spawn({"nmcli", "connection", "delete", wifi::kApProfile});  // a new, open one
+    const std::string ssid = setup::ssidFor(setup::wlanMac());
+    if (spawn(setup::openApArgs(ssid), &out) != 0 ||
+        (out.clear(), spawn({"nmcli", "--wait", "30", "connection", "up", wifi::kApProfile}, &out, 45)) != 0) {
+        LOG_ERROR(Network, "Setup: the setup network \"%s\" did not start (%s)", ssid.c_str(), message(out).c_str());
+        refresh();
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        setup_.ssid = ssid;
+    }
+    LOG_NOTICE(Network, "Setup: this unit is not set up. Join Wi-Fi \"%s\" (open) and open http://%s/setup",
+               ssid.c_str(), wifi::kApDefaultAddress);
+    refresh();
+    return true;
+}
+
+WifiControl::SetupState WifiControl::setupState() {
+    std::string zone;
+    char link[256] = {};
+    const ssize_t n = readlink("/etc/localtime", link, sizeof link - 1);
+    if (n > 0) {
+        zone.assign(link, static_cast<size_t>(n));
+        const size_t at = zone.find("zoneinfo/");
+        zone = at == std::string::npos ? "" : zone.substr(at + 9);
+    }
+    std::lock_guard<std::mutex> lock(mutex_);
+    SetupState s = setup_;
+    s.hostname = state_.hostname;
+    s.country = state_.country == "00" ? "" : state_.country;
+    s.timezone = zone;
+    return s;
+}
+
+bool WifiControl::setupPending() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return setup_.pending;
+}
+
+bool WifiControl::applySetup(const setup::Request& r, std::string& error) {
+    bool needUser;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!setup_.pending) {
+            error = "This unit is set up already: change its settings on the Network page";
+            return false;
+        }
+        if (busy()) {
+            error = "A network change is already under way";
+            return false;
+        }
+        needUser = setup_.needUser;
+    }
+    error = setup::requestError(r, needUser);
+    if (error.empty()) error = setup::systemError(r, needUser);
+    if (!error.empty()) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    pendingSetup_ = r;
+    setup_.job = "working";
+    setup_.message = "Setting up";
+    wake_.notify_all();
+    return true;
+}
+
+void WifiControl::finishSetup(const char* job, const std::string& msg) {
+    if (!std::strcmp(job, "failed")) LOG_WARNING(Network, "Setup: %s", msg.c_str());
+    else LOG_NOTICE(Network, "Setup: %s", msg.c_str());
+    std::lock_guard<std::mutex> lock(mutex_);
+    setup_.job = job;
+    setup_.message = msg;
+}
+
+// The setup page's choices, the network last: it takes the page's own connection away. A step
+// that fails stops it there, with the unit still not set up; so does a network that does not
+// come up (the unit goes back to the open setup network, to be tried again from the start).
+void WifiControl::carryOutSetup(const setup::Request& r) {
+    std::string error;
+    if (!setup::setTimezone(r.timezone, error) || !setup::setCountry(r.country, error)) {
+        finishSetup("failed", error);
+        return;
+    }
+    bool needUser;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        needUser = setup_.needUser;
+    }
+    if (needUser) {
+        if (!setup::makeLogin(r.user, r.password, error)) {
+            finishSetup("failed", error);
+            return;
+        }
+        LOG_NOTICE(Network, "Setup: login \"%s\" made", r.user.c_str());
+        std::lock_guard<std::mutex> lock(mutex_);
+        setup_.needUser = false;
+        setup_.user = r.user;
+    }
+    if (r.ssh) {
+        if (!setup::enableSsh(error)) {
+            finishSetup("failed", error);
+            return;
+        }
+        LOG_NOTICE(Network, "Setup: SSH on");
+    }
+    LOG_NOTICE(Network, "Setup: time zone %s, Wi-Fi country %s", r.timezone.c_str(), r.country.c_str());
+
+    setup::removeCaptiveDns();  // read when the access point next starts
+    refresh();
+    wifi::Request ap;
+    ap.mode = wifi::Mode::AccessPoint;
+    ap.ssid = r.apSsid;
+    ap.password = r.apPassword;
+    if (r.mode == wifi::Mode::Client) {
+        carryOut(Job{ap, false});  // the fallback, saved first
+        bool saved;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            saved = state_.job == "done";
+        }
+        if (saved) {
+            wifi::Request c;
+            c.mode = wifi::Mode::Client;
+            c.ssid = r.clientSsid;
+            c.password = r.clientPassword;
+            refresh();
+            carryOut(Job{c, true});
+        }
+    } else {
+        carryOut(Job{ap, true});
+    }
+    std::string job, msg;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        job = state_.job;
+        msg = state_.message;
+    }
+    if (job != "done") {
+        // Back to the open setup network, not the one just saved with its password.
+        finishSetup("failed", msg);
+        openSetupAp();
+        return;
+    }
+    setup::clearPending();
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        setup_.pending = false;
+        setup_.ssid.clear();
+    }
+    finishSetup("done", "The unit is set up. " + msg);
+    refresh();
 }
 
 }  // namespace aow

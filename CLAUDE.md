@@ -174,6 +174,35 @@ The Teensy firmware is not being rewritten and nothing is ported back to it.
   AgOpenWeb, the most recently published of its Beta and numbered releases
   (`agopenweb-latest --fresh`). Each takes it as it is when it runs. Each has the `.aowpkg`, the `.tar.gz` and SHA256SUMS. A
   tagged release also fails unless AgIsoStack++'s pin is upstream's HEAD (a nightly warns).
+- **Card image (a new unit):** `image/build.sh --bundle <release .tar.gz>` makes Pi OS Lite with
+  pi-gen (pinned in the script; arm64 branch, stages 0-2) plus `image/stage-aow`, which installs the
+  RT kernel and AgOpenWeb's libraries and runs the bundle's `install.sh --image` in the chroot
+  (enables, starts nothing, leaves the hostname to pi-gen, `agopenweb`, and Wi-Fi/Ethernet alone).
+  **First-boot setup (the main way in, 2026-12-29):** the image is marked not set up
+  (`/etc/aow-hat/setup-pending`, `install.sh --image`); flashed with anything (Etcher, Imager's "Use
+  custom"), the unit starts an **open** access point `AOWHAT-XXXX` (last 4 of wlan0's MAC) at once,
+  with captive DNS (`/etc/NetworkManager/dnsmasq-shared.d/aow-hat-setup.conf`, every name ->
+  192.168.5.126) and `aow-hatd` redirecting unknown hosts and `/` to `/setup`, so phones show it as
+  the sign-in page. The page (`web/pages/SetupPage.h`, `/api/setup`) sets the name, a login (Pi OS's
+  `userconf` renames the image's locked first user), SSH, the Wi-Fi country (raspi-config) and time
+  zone, then the network last: the unit's own Wi-Fi with a password, or the farm's with that as the
+  fallback; done when it is up (the mark removed). Logic in `core/setup` (tested), steps in
+  `daemon/setup.cpp`, run on the network thread (`WifiControl::startSetup`/`carryOutSetup`). Pi OS
+  keeps Wi-Fi soft-blocked until a country is set: the daemon lifts it (rfkill) for the setup
+  network. On the Pi 4B (2026-12-29, the farm's Wi-Fi): the setup network, country, time zone, login,
+  SSH, name and the join worked; a failed join goes back to the open setup network and the page says
+  why at the next visit. A join waits for NetworkManager's own autoconnect (a second "up" dropped it
+  and the router refused the quick re-join). Not yet tried: a clean first boot with these fixes, the
+  phone's sign-in pop-up, the unit's own Wi-Fi as the choice. Known gap: on a direct cable the
+  Ethernet gets no IPv4 address (DHCP never gives up and the link-local fallback never comes).
+  Also flashable with Raspberry Pi Imager from this project's repository, `aow-hat-os-list.json`
+  (`image/os-list.py`; init_format `cloudinit-rpi`: Imager's user, Wi-Fi, hostname and SSH are
+  applied by cloud-init at first boot, as on stock Pi OS; device `pi4-64bit`); a unit given a Wi-Fi
+  network there skips the setup (the daemon waits for cloud-init, then clears the mark). `image.yml` adds the
+  image and the list to each tagged release (called by release.yml; by hand for the nightly);
+  Imager's URL is `.../releases/latest/download/aow-hat-os-list.json`. pi-gen, not rpi-image-gen
+  (2026-12-29): it is what makes Pi OS, so first boot works as on stock Pi OS. A bundle made before
+  `--image` existed can't make an image.
   Per-unit daemon options live in `/etc/aow-hat/daemon.env`, not in the service unit.
 - **Scope:** port every v26 firmware function the HAT hardware supports, web UI included
   (docs/PLAN.md section 2).
@@ -199,6 +228,7 @@ AgOpenWeb-HAT/
 │                    # task controller (GPL-3, unmodified)
 ├── tests/           # Unit tests for core
 ├── deploy/          # install.sh, service units, config.txt block, udev rule, key monitor
+├── image/           # the card image: pi-gen stage (stage-aow), build.sh, Imager list (os-list.py)
 ├── docs/PLAN.md
 └── hardware/
     ├── hat/         # HAT design, netlist, BOM, issues
@@ -223,6 +253,8 @@ deploy/dev.sh package --version 0.3.0-rc.2 --agopenweb latest  # signed .aowpkg 
                                             # with AgOpenWeb's latest numbered release (fresh: as the nightly; beta; leave --agopenweb out for the HAT software alone)
 deploy/dev.sh install dist/aow-hat-0.3.0-rc.2-linux-arm64.aowpkg   # to the dev CM4's update page
 deploy/dev.sh shell                         # builds are in /build/main there, e.g. /build/main/aow-hatd
+image/build.sh --bundle dist/aow-hat-0.3.0-rc.2-linux-arm64.tar.gz   # card image (pi-gen, Docker,
+                                            # 20-40 min) into dist/; --url BASE also writes the Imager list
 # VS Code: "Reopen in Container" uses the same image and volume; clangd sees the Linux headers.
 ```
 

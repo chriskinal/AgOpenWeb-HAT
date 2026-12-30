@@ -31,6 +31,7 @@
 #include "aow/log.h"
 #include "linux_io.h"
 #include "server.h"
+#include "setup.h"
 #include "wifi.h"
 
 namespace aow {
@@ -372,6 +373,33 @@ public:
         return true;
     }
     bool setEthernet(const eth::Request& r, std::string& error) override { return wifi_.applyEthernet(r, error); }
+    bool setupInfo(SetupInfo& s) override {
+        WifiControl::SetupState st = wifi_.setupState();
+        s.pending = st.pending;
+        s.needUser = st.needUser;
+        s.user = st.user;
+        s.ssid = st.ssid;
+        s.hostname = st.hostname;
+        s.country = st.country;
+        s.timezone = st.timezone;
+        s.seen = std::move(st.seen);
+        s.job = st.job;
+        s.message = st.message;
+        return true;
+    }
+    bool setupPending() override { return wifi_.setupPending(); }
+    bool applySetup(const setup::Request& r, std::string& error) override {
+        if (!wifi_.applySetup(r, error)) return false;
+        // The name now, here, as the Network page sets it (announced again under it); the
+        // rest follows on the network thread.
+        char host[64] = {};
+        gethostname(host, sizeof host - 1);
+        std::string e;
+        if (r.hostname != host && !setHostname(r.hostname, e)) LOG_WARNING(Network, "Setup: %s", e.c_str());
+        return true;
+    }
+    std::vector<std::pair<std::string, std::string>> countries() override { return setup::countries(); }
+    std::string countryForZone(const std::string& zone) override { return setup::countryForZone(zone); }
     // Sampled every second (the firmware's "has occurred" bits last 2 s), changes logged.
     void tickCpuHealth() {
         float temp = 0;

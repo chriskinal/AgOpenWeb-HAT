@@ -15,7 +15,8 @@
 #     and its numbered releases (agopenweb-latest --fresh).
 # Each takes AgOpenWeb as it is when it runs.
 # Each has the signed .aowpkg (the System Update page), the .tar.gz (a first install:
-# sudo ./install.sh) and SHA256SUMS. AgIsoStack++'s pin must be upstream's HEAD for a tagged
+# sudo ./install.sh) and SHA256SUMS; a tagged release then gets its card image and Imager
+# repository too (image.yml, about 40 minutes later). AgIsoStack++'s pin must be upstream's HEAD for a tagged
 # release (CLAUDE.md); a nightly only warns.
 name: release
 
@@ -178,4 +179,15 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "AOW HAT $VERSION" --generate-notes \
-            --notes "With AgOpenWeb $APP."
+            --notes "With AgOpenWeb $APP. A new unit: the card image, aow-hat-$VERSION-arm64.img.xz (added about 40 minutes after the release), with Raspberry Pi Imager: its repository is aow-hat-os-list.json."
+
+  # A tagged release's card image (image.yml), added to the release; the nightly's only by hand.
+  image:
+    name: card image
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    uses: ./.github/workflows/image.yml
+    with:
+      release: ${{ github.ref_name }}

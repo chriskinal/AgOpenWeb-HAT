@@ -8,10 +8,13 @@
 
 #include <ArduinoJson.h>
 
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+
+#include <unistd.h>
 
 #include "pages/CANConfigUploadPage.h"
 #include "pages/CANInfoJSON.h"
@@ -19,6 +22,7 @@
 #include "pages/DragDropCANConfigPage.h"
 #include "pages/IsobusPage.h"
 #include "pages/SerialPage.h"
+#include "pages/SetupPage.h"
 #include "pages/TouchFriendlyDeviceSettingsPage.h"
 #include "pages/TouchFriendlyEventLoggerPage.h"
 #include "pages/TouchFriendlyGPSConfigPage.h"
@@ -526,6 +530,114 @@ Response wifiConfig(Backend& b, const Request& r) {
     return Response::json(activate ? R"({"status":"switching"})" : R"({"status":"saving"})");
 }
 
+// AOW HAT: the first-boot setup page (aow/setup.h). GET: the unit as it is, the countries, and
+// with ?zone=Area/City (the browser's time zone) the country it is in. POST: the page's choices
+// {"hostname", "user", "password", "ssh", "country", "timezone", "mode": "ap"|"client",
+// "apSsid", "apPassword", "clientSsid", "clientPassword"}, queued; refused once the unit is set up.
+std::string queryValue(const std::string& query, const std::string& name) {
+    size_t at = 0;
+    while (at <= query.size()) {
+        size_t end = query.find('&', at);
+        if (end == std::string::npos) end = query.size();
+        const std::string kv = query.substr(at, end - at);
+        if (kv.compare(0, name.size() + 1, name + "=") == 0) {
+            std::string v;
+            for (size_t i = name.size() + 1; i < kv.size(); ++i) {
+                if (kv[i] == '%' && i + 2 < kv.size() && std::isxdigit(static_cast<unsigned char>(kv[i + 1])) &&
+                    std::isxdigit(static_cast<unsigned char>(kv[i + 2]))) {
+                    v += static_cast<char>(std::stoi(kv.substr(i + 1, 2), nullptr, 16));
+                    i += 2;
+                } else {
+                    v += kv[i] == '+' ? ' ' : kv[i];
+                }
+            }
+            return v;
+        }
+        at = end + 1;
+    }
+    return "";
+}
+
+Response setupConfig(Backend& b, const Request& r) {
+    Backend::SetupInfo st;
+    const bool have = b.setupInfo(st);
+    if (r.method == "GET") {
+        JsonDocument doc;
+        doc["pending"] = have && st.pending;
+        doc["needUser"] = st.needUser;
+        doc["user"] = st.user;
+        doc["ssid"] = st.ssid;
+        doc["hostname"] = st.hostname;
+        doc["country"] = st.country;
+        doc["timezone"] = st.timezone;
+        doc["address"] = wifi::kApDefaultAddress;
+        doc["apSsid"] = wifi::defaultApSsid(st.hostname.empty() ? std::string("agopenweb") : st.hostname);
+        const std::string zone = queryValue(r.query, "zone");
+        if (!zone.empty() && setup::timezoneError(zone).empty()) doc["zoneCountry"] = b.countryForZone(zone);
+        JsonArray countries = doc["countries"].to<JsonArray>();
+        for (const auto& c : b.countries()) {
+            JsonArray e = countries.add<JsonArray>();
+            e.add(c.first);
+            e.add(c.second);
+        }
+        JsonArray seen = doc["seen"].to<JsonArray>();
+        for (const auto& n : st.seen) {
+            JsonObject o = seen.add<JsonObject>();
+            o["ssid"] = n.ssid;
+            o["signal"] = n.signal;
+            o["security"] = n.security;
+        }
+        doc["job"] = st.job;
+        doc["message"] = st.message;
+        return Response::json(toString(doc));
+    }
+    if (r.method != "POST") return methodNotAllowed();
+    JsonDocument doc;
+    if (deserializeJson(doc, r.body) || !doc.is<JsonObject>()) return invalidJson();
+    setup::Request q;
+    q.hostname = doc["hostname"] | "";
+    q.user = doc["user"] | "";
+    q.password = doc["password"] | "";
+    q.ssh = doc["ssh"] | false;
+    q.country = doc["country"] | "";
+    q.timezone = doc["timezone"] | "";
+    q.mode = std::string(doc["mode"] | "ap") == "client" ? wifi::Mode::Client : wifi::Mode::AccessPoint;
+    q.apSsid = doc["apSsid"] | "";
+    q.apPassword = doc["apPassword"] | "";
+    q.clientSsid = doc["clientSsid"] | "";
+    q.clientPassword = doc["clientPassword"] | "";
+    std::string err;
+    if (!b.applySetup(q, err)) {
+        JsonDocument e;
+        e["status"] = "error";
+        e["message"] = err;
+        return Response::json(toString(e), 400);
+    }
+    LOG_NOTICE(Network, "Setup: applying (%s \"%s\")", q.mode == wifi::Mode::Client ? "farm Wi-Fi" : "access point",
+               (q.mode == wifi::Mode::Client ? q.clientSsid : q.apSsid).c_str());
+    return Response::json(R"({"status":"working"})");
+}
+
+// AOW HAT: while the unit is not set up, a phone that joins the setup network looks up some
+// name to see whether it is online, and gets the unit's address (the captive DNS file): sent on
+// to the setup page, which it shows as the network's sign-in page. The unit's own pages answer
+// by its address or name as ever, apart from the home page, which is the setup page until then.
+bool setupRedirect(Backend& b, const Request& r, Response& resp) {
+    if (!b.setupPending()) return false;
+    if (r.path == "/") {
+        resp = Response::redirect("/setup");
+        return true;
+    }
+    std::string host = r.header("host");
+    host = host.substr(0, host.find(':'));
+    if (host.empty() || host.find_first_not_of("0123456789.") == std::string::npos) return false;  // an address
+    char name[64] = {};
+    gethostname(name, sizeof name - 1);
+    if (host == name || host == std::string(name) + ".local") return false;
+    resp = Response::redirect(std::string("http://") + wifi::kApDefaultAddress + "/setup");
+    return true;
+}
+
 // AOW HAT: the Network page's Ethernet section. GET: the state; POST {"mode": "client"} or
 // {"mode": "modules", "address": "a.b.c.126", "dhcp": bool}.
 Response ethernetConfig(Backend& b, const Request& r) {
@@ -814,6 +926,9 @@ void addRoutes(Server& server, Backend& b, const char* version) {
     server.route("/api/device/settings", [&b](const Request& r) { return deviceSettings(b, r); });
     server.route("/api/wifi", [&b](const Request& r) { return wifiConfig(b, r); });
     server.route("/api/ethernet", [&b](const Request& r) { return ethernetConfig(b, r); });
+    page(server, "/setup", AOW_SETUP_PAGE);
+    server.route("/api/setup", [&b](const Request& r) { return setupConfig(b, r); });
+    server.intercept = [&b](const Request& r, Response& resp) { return setupRedirect(b, r, resp); };
 }
 
 std::string telemetryPacket(const Status& s) {

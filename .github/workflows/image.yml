@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The AgOpenWeb-HAT contributors
+#
+# Makes the card image of a release (image/build.sh: Pi OS Lite by pi-gen, with the release's
+# bundle installed) and adds it to that release, with its Imager repository,
+# aow-hat-os-list.json. Called by release.yml for each tagged release; by hand (Actions, image,
+# Run workflow) for any release, the nightly included (its image goes when the nightly is replaced).
+# Imager's repository for the latest tagged release:
+#   https://github.com/chriskinal/AgOpenWeb-HAT/releases/latest/download/aow-hat-os-list.json
+name: image
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'release to make the card image for (vX.Y.Z, or nightly)'
+        required: true
+        default: nightly
+  workflow_call:
+    inputs:
+      release:
+        type: string
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  image:
+    name: card image (arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: ${{ inputs.release }}
+    steps:
+      # The release's own commit: its image/ goes with its bundle.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release }}
+      - name: bundle
+        run: |
+          gh release download "$RELEASE" -p 'aow-hat-*-linux-arm64.tar.gz' -D "$RUNNER_TEMP/in"
+          ls -l "$RUNNER_TEMP/in"
+          df -h / /var/lib/docker 2>/dev/null || df -h /
+      - name: build
+        run: |
+          image/build.sh --bundle "$(ls "$RUNNER_TEMP"/in/aow-hat-*-linux-arm64.tar.gz)" --out "$RUNNER_TEMP/out" \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE"
+          ls -l "$RUNNER_TEMP/out"
+      - name: add to the release
+        run: |
+          cd "$RUNNER_TEMP/out"
+          gh release upload "$RELEASE" -R "$GITHUB_REPOSITORY" --clobber ./*.img.xz ./*.os.json aow-hat-os-list.json
+      - name: build log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-build-log
+          path: |
+            ${{ runner.temp }}/out/*.build.log
+            build/image/pi-gen/deploy/
+          if-no-files-found: ignore

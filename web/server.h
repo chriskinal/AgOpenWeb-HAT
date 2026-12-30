@@ -58,6 +58,10 @@ public:
     // a connection lost mid-upload removes it. Other methods reach the handler as on route().
     void uploadRoute(const std::string& path, const std::string& file, size_t maxBytes, Handler h);
 
+    // Asked before the routes for every HTTP request (uploads included): true with the response
+    // set to answer it instead. The first-boot setup's captive redirect (aow/setup.h).
+    std::function<bool(const Request&, Response&)> intercept;
+
     // Sends one message to every client of the WebSocket listener on this port.
     void broadcast(uint16_t wsPort, const void* data, size_t len, bool binary);
     size_t clientCount(uint16_t wsPort) const;

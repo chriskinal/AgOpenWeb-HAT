@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 The AgOpenWeb-HAT contributors
+#
+# The card image is made from this stage (stage2's own export is skipped by image/build.sh).
+IMG_SUFFIX=""
