@@ -6,6 +6,7 @@
 // Like most Arduino code, portions of this are based on other open source Arduino code with a compatiable license.
 
 // AOW HAT: copied from Firmware_Teensy_AiO_26 v26.5.5 web_pages/CANConfigUploadPage.h.
+// Named AgOpenWeb HAT where the firmware says AiO v26 (the page title).
 // HAT changes: alert() and confirm() replaced by the in-page uiAlert/uiConfirm (/dialog.js),
 // which work in an AgOpenWeb web card.
 
@@ -24,7 +25,7 @@ const char CAN_CONFIG_UPLOAD_PAGE[] PROGMEM = R"rawliteral(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <title>CAN Config Upload - AiO v26</title>
+    <title>CAN Config Upload - AgOpenWeb HAT</title>
     <link rel="stylesheet" href="/touch.css">
     <script src="/dialog.js"></script>
     <style>

@@ -6,6 +6,7 @@
 // Like most Arduino code, portions of this are based on other open source Arduino code with a compatiable license.
 
 // AOW HAT: copied from Firmware_Teensy_AiO_26 v26.5.5 web_pages/TouchFriendlyNetworkPage.h.
+// Named AgOpenWeb HAT where the firmware says AiO v26 (the page title).
 // HAT changes: the firmware's IP form (a.b.c.126) is the access point's address, in the Wi-Fi
 // card's access point section (client mode takes its address from the network's DHCP); the
 // Apply Changes button and the reboot note went with it. An Ethernet card (/api/ethernet): client
@@ -34,7 +35,7 @@ const char TOUCH_FRIENDLY_NETWORK_PAGE[] PROGMEM = R"rawliteral(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <title>Network Settings - AiO v26</title>
+    <title>Network Settings - AgOpenWeb HAT</title>
     <link rel="stylesheet" href="/touch.css">
     <script src="/dialog.js"></script>
     <style>

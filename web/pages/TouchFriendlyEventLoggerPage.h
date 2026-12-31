@@ -6,6 +6,7 @@
 // Like most Arduino code, portions of this are based on other open source Arduino code with a compatiable license.
 
 // AOW HAT: copied from Firmware_Teensy_AiO_26 v26.5.5 web_pages/TouchFriendlyEventLoggerPage.h.
+// Named AgOpenWeb HAT where the firmware says AiO v26 (the page title).
 // HAT changes: none.
 
 // TouchFriendlyEventLoggerPage.h
@@ -23,7 +24,7 @@ const char TOUCH_FRIENDLY_EVENT_LOGGER_PAGE[] PROGMEM = R"rawliteral(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <title>Event Logger - AiO v26</title>
+    <title>Event Logger - AgOpenWeb HAT</title>
     <link rel="stylesheet" href="/touch.css">
     <style>
         /* Additional styles specific to event logger */

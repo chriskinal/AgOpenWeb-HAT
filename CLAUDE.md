@@ -192,9 +192,11 @@ The Teensy firmware is not being rewritten and nothing is ported back to it.
   network. On the Pi 4B (2026-12-29, the farm's Wi-Fi): the setup network, country, time zone, login,
   SSH, name and the join worked; a failed join goes back to the open setup network and the page says
   why at the next visit. A join waits for NetworkManager's own autoconnect (a second "up" dropped it
-  and the router refused the quick re-join). Not yet tried: a clean first boot with these fixes, the
-  phone's sign-in pop-up, the unit's own Wi-Fi as the choice. Known gap: on a direct cable the
-  Ethernet gets no IPv4 address (DHCP never gives up and the link-local fallback never comes).
+  and the router refused the quick re-join). A clean first boot of a dev.24 card worked end to end
+  (2026-12-30). Not yet tried: the unit's own Wi-Fi as the choice. The image's Ethernet is its own
+  connection, `aow-eth` (DHCP, link-local fallback, no DHCP timeout; install.sh `--image`):
+  NetworkManager ignores `ipv4.link-local` in conf.d, so the "Wired connection 1" it made had none
+  and a direct cable gave no IPv4 address (the keyfile checked on the dev unit; not yet in an image).
   Also flashable with Raspberry Pi Imager from this project's repository, `aow-hat-os-list.json`
   (`image/os-list.py`; init_format `cloudinit-rpi`: Imager's user, Wi-Fi, hostname and SSH are
   applied by cloud-init at first boot, as on stock Pi OS; device `pi4-64bit`); a unit given a Wi-Fi

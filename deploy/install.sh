@@ -130,8 +130,34 @@ if [ "$image" = no ] && command -v nmcli >/dev/null &&
 fi
 # Ethernet as a client (DHCP, as the OS sets it up): a link-local address when no router answers,
 # so a laptop on the cable still finds NAME.local. The Network page's Ethernet card sets the same;
-# its module network (a fixed address) is left as it is. An image has no connection yet: Imager's
-# network-config makes it at first boot, and the next update sets this on it.
+# its module network (a fixed address) is left as it is. NetworkManager ignores ipv4.link-local
+# in conf.d (98-aow-hat-eth0.conf; seen on 1.52.1): it has to be on the connection. An image has
+# no connection yet, so it gets its own, aow-eth (the Network page's name for one it makes), and
+# NetworkManager then makes no "Wired connection 1" for eth0. Imager's network-config may add
+# netplan-eth0 beside it at first boot; the next update sets this on that one too.
+if [ "$image" = yes ] && [ -d /etc/NetworkManager ]; then
+  install -d -m 0700 /etc/NetworkManager/system-connections
+  # link-local 4 = fallback; dhcp-timeout 2147483647 = infinity (keyfile spellings).
+  cat > /etc/NetworkManager/system-connections/aow-eth.nmconnection <<'EOF'
+[connection]
+id=aow-eth
+type=ethernet
+interface-name=eth0
+autoconnect=true
+
+[ethernet]
+
+[ipv4]
+method=auto
+link-local=4
+dhcp-timeout=2147483647
+
+[ipv6]
+method=auto
+addr-gen-mode=default
+EOF
+  chmod 0600 /etc/NetworkManager/system-connections/aow-eth.nmconnection
+fi
 if [ "$image" = no ] && command -v nmcli >/dev/null; then
   nmcli -t -f UUID,TYPE connection show 2>/dev/null | while IFS=: read -r uuid type; do
     [ "$type" = 802-3-ethernet ] || continue

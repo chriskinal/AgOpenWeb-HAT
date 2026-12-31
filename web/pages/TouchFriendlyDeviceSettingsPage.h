@@ -6,6 +6,7 @@
 // Like most Arduino code, portions of this are based on other open source Arduino code with a compatiable license.
 
 // AOW HAT: copied from Firmware_Teensy_AiO_26 v26.5.5 web_pages/TouchFriendlyDeviceSettingsPage.h.
+// Named AgOpenWeb HAT where the firmware says AiO v26 (the page title).
 // HAT changes: no VWAS, encoder or JD PWM controls (no such hardware); adds Invert Work Switch and LED
 // Brightness (firmware settings with no page); passthrough help mentions AgOpenWeb. The RTK Radio
 // Baud Rate moved to the Serial Communications page (/serial), as its RS-232 port's rate.
@@ -25,7 +26,7 @@ const char TOUCH_FRIENDLY_DEVICE_SETTINGS_PAGE[] PROGMEM = R"rawliteral(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <title>Device Settings - AiO v26</title>
+    <title>Device Settings - AgOpenWeb HAT</title>
     <link rel="stylesheet" href="/touch.css">
     <style>
         /* Additional styles specific to device settings */

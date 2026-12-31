@@ -6,7 +6,7 @@
 // Like most Arduino code, portions of this are based on other open source Arduino code with a compatiable license.
 
 // AOW HAT: copied from Firmware_Teensy_AiO_26 v26.5.5 web_pages/CANInfoJSON.h.
-// HAT changes: none.
+// HAT changes: its description says AgOpenWeb HAT where the firmware says AiO v26.
 
 // CANInfoJSON.h
 // CAN configuration data in JSON format stored in PROGMEM
@@ -20,7 +20,7 @@
 const char CAN_INFO_JSON[] PROGMEM = R"JSON({
   "version": "2.0",
   "metadata": {
-    "description": "CAN bus configuration for AiO v26 - Unified format for UI and implementation",
+    "description": "CAN bus configuration for AgOpenWeb HAT - Unified format for UI and implementation",
     "lastUpdated": "2025-01-12",
     "schema": "Supports drag-and-drop UI configuration and detailed CAN protocol implementation"
   },

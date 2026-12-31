@@ -6,6 +6,7 @@
 // Like most Arduino code, portions of this are based on other open source Arduino code with a compatiable license.
 
 // AOW HAT: copied from Firmware_Teensy_AiO_26 v26.5.5 web_pages/TouchFriendlyLogViewerPage.h.
+// Named AgOpenWeb HAT where the firmware says AiO v26 (the page title).
 // HAT changes: a severity filter shows that level and everything more serious (the firmware's
 // shows that level alone).
 
@@ -24,7 +25,7 @@ const char TOUCH_FRIENDLY_LOG_VIEWER_PAGE[] PROGMEM = R"rawliteral(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <title>Log Viewer - AiO v26</title>
+    <title>Log Viewer - AgOpenWeb HAT</title>
     <link rel="stylesheet" href="/touch.css">
     <style>
         /* Log viewer specific styles */

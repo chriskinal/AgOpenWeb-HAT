@@ -6,6 +6,7 @@
 // Like most Arduino code, portions of this are based on other open source Arduino code with a compatiable license.
 
 // AOW HAT: copied from Firmware_Teensy_AiO_26 v26.5.5 web_pages/TouchFriendlyGPSConfigPage.h.
+// Named AgOpenWeb HAT where the firmware says AiO v26 (the page title).
 // HAT changes: a line under the buttons with the receiver's INS lever arm, which the daemon sets
 // from AgOpenWeb's vehicle geometry (PGN 247; /api/status insLeverArm), shown with a UM981.
 // The firmware's alert() and confirm() are uiAlert/uiConfirm (/dialog.js), which work in an
@@ -26,7 +27,7 @@ const char TOUCH_FRIENDLY_GPS_CONFIG_PAGE[] PROGMEM = R"rawliteral(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <title>GPS Configuration - AiO v26</title>
+    <title>GPS Configuration - AgOpenWeb HAT</title>
     <link rel="stylesheet" href="/touch.css">
     <script src="/dialog.js"></script>
     <style>
