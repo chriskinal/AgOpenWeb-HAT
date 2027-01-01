@@ -325,6 +325,7 @@ public:
             if (eq == std::string::npos) continue;
             if (line.compare(0, eq, "name") == 0) s.name = line.substr(eq + 1);
             else if (line.compare(0, eq, "network") == 0) s.network = line.substr(eq + 1) == "1";
+            else if (line.compare(0, eq, "proemion") == 0) s.proemion = line.substr(eq + 1) != "0";  // aow-linkd's reading
         }
         return s;
     }
@@ -349,10 +350,12 @@ public:
             error = "The name is too long (at most 63 characters)";
             return false;
         }
-        if (!writeFileAtomically(kLinkdConf, "name=" + name + "\nnetwork=" + (in.network ? "1" : "0") + "\n", error))
+        if (!writeFileAtomically(kLinkdConf, "name=" + name + "\nnetwork=" + (in.network ? "1" : "0") +
+                                                 "\nproemion=" + (in.proemion ? "1" : "0") + "\n", error))
             return false;
-        LOG_NOTICE(Network, "AOW link gateway: name \"%s\", %s", name.empty() ? linkGatewayDefaultName().c_str() : name.c_str(),
-                   in.network ? "tablets on the network may connect" : "this unit only");
+        LOG_NOTICE(Network, "AOW link gateway: name \"%s\", %s, Proemion port %s",
+                   name.empty() ? linkGatewayDefaultName().c_str() : name.c_str(),
+                   in.network ? "tablets on the network may connect" : "this unit only", in.proemion ? "on" : "off");
         syncAnnouncement(linkGatewayEnabled());
         announcePages(pagesPort_, unitName());  // the same name
         // Running: restarted to take them (a connected terminal is back within about a second).

@@ -111,7 +111,12 @@ The Teensy firmware is not being rewritten and nothing is ported back to it.
   `aow-linkd --config`; `linkd.env` options still win) and, while the gateway is on and listens on
   the network, an avahi service file announcing it as `_aowlink._tcp`
   (`/etc/avahi/services/aow-linkd.service`), so AgOpenWeb's card lists it by name. Saving them
-  restarts the gateway. A second terminal is refused as "in use by" the first one's name. It reports to `aow-hatd` (`--status 127.0.0.1:8891`, JSON, `aow/helper_status.h`),
+  restarts the gateway. A second terminal is refused as "in use by" the first one's name.
+  It also serves the bus on TCP 30000 in Proemion's Byte Command Protocol (SharpIsoTerm 0.1.6+),
+  for AOG-TaskController and others that speak only that: on by default, "Proemion Port" on the
+  ISOBUS page (`proemion=` in `linkd.conf`), its clients in the report (`proemionPort`,
+  `proemionClients`) and on the page, with a warning while the built-in task controller is on
+  too (docs/PLAN_VT.md section 2). Not yet run on a unit. It reports to `aow-hatd` (`--status 127.0.0.1:8891`, JSON, `aow/helper_status.h`),
   which shows it (`/api/status` `linkGateway`, the ISOBUS page) and never acts on it. Switched on
   and off on the ISOBUS page (`/api/linkgateway`: `systemctl enable|disable --now`) or by the
   installer; nothing else restarts.

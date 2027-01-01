@@ -17,7 +17,7 @@ void copy(char* out, size_t size, const char* in) { std::snprintf(out, size, "%s
 }  // namespace
 
 // {"gateway":"aow-linkd","version":..,"name":..,"listen":"127.0.0.1","port":2323,"connections":1,
-//  "monitors":0,"client":{"name","address","toClient","toBus","txDropped","rxDropped"} or null,
+//  "monitors":0,"proemionPort":30000,"proemionClients":0,"client":{"name","address","toClient","toBus","txDropped","rxDropped"} or null,
 //  "channels":[{"interface","bitrate","state","txErrors","rxErrors"}]}
 bool decodeLinkGateway(const char* json, size_t len, LinkGateway& s) {
     JsonDocument doc;
@@ -28,6 +28,8 @@ bool decodeLinkGateway(const char* json, size_t len, LinkGateway& s) {
     d.port = doc["port"] | 0;
     d.monitors = doc["monitors"] | 0;
     d.connections = doc["connections"] | 0;
+    d.proemionPort = doc["proemionPort"] | 0;
+    d.proemionClients = doc["proemionClients"] | 0;
     const JsonObjectConst client = doc["client"];
     if (client) {
         d.clientConnected = true;

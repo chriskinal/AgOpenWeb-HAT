@@ -82,7 +82,7 @@ our own protocol, not GVRET; hello, heartbeat, bus status, the 1 s silence rule)
   step 2): on the gateway card, a name ("Gateway Name", default "AOW HAT" and the host name) and
   "Tablets on the Network" (off: loopback only; on: every network, `0.0.0.0`), saved with their
   own button (`POST /api/linkgateway {"name", "network"}`): `aow-hatd` writes
-  `/etc/aow-hat/linkd.conf` (`name=`, `network=`; `aow-linkd --config` reads it before its other
+  `/etc/aow-hat/linkd.conf` (`name=`, `network=`, and `proemion=` since 2026-12-31; `aow-linkd --config` reads it before its other
   options) and restarts the gateway if it runs. While the gateway is on and listens on the network,
   `aow-hatd` keeps an avahi service file, `/etc/avahi/services/aow-linkd.service`, announcing it
   by DNS-SD as `_aowlink._tcp` with that name (TXT `v=1`): AgOpenWeb's VT card lists it by name
@@ -95,6 +95,21 @@ our own protocol, not GVRET; hello, heartbeat, bus status, the 1 s silence rule)
   and the Galaxy Tab pass with both example implements, link up throughout (SharpIsoTerm
   `docs/RESULTS.md`). One run showed `aow-hatd`'s status-screen RTS reaching the terminal twice,
   as once before with the Python relay: its open observations say how to catch it.
+- **Proemion's Byte Command Protocol** (2026-12-31, SharpIsoTerm 0.1.7): the gateway also serves
+  `hatcan2` on TCP 30000 in the protocol of Proemion's CANlink gateways, on the same address as
+  the AOW link, for programs that speak only that: AOG-TaskController
+  (`--can_adapter=proemion`), AgIsoStack++'s `ProemionCANLinkInterface`, SharpIsoTerm's
+  `ProemionLink` (SharpIsoTerm `gateway/README.md`). Up to four clients; each hears the bus and
+  the others, the AOW link's terminal included. **On by default** wherever the gateway runs:
+  "Proemion Port" on the gateway card saves `proemion=0|1` in `linkd.conf` with the name and the
+  network (`POST /api/linkgateway`, `proemion` optional: left out, kept); `linkd.env`'s
+  `--proemion-port 0` wins. Reached from tablets only with "Tablets on the Network" on; no
+  DNS-SD (the protocol has none: the client is given the unit's address). Its port and clients
+  are in the report (`proemionPort`, 0 when not served; `proemionClients`), shown on the card's
+  Proemion line, which warns when a client is connected while the built-in task controller is on:
+  two task controllers on one implement bus would fight. Tested in a container: `aow-linkd` on
+  vcan reporting to `aow-hatd`, a client counted in and out, `--proemion-port 0` shown as off.
+  Not yet run on a unit or with AOG-TaskController.
 
 ## 3. Found on the bench, fixed here
 

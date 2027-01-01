@@ -4,7 +4,9 @@
 // AOW HAT: a new page, not from the firmware (the Teensy had no ISOBUS). It uses the firmware
 // pages' stylesheet and layout. Settings and live state come from /api/isobus, and with them the
 // AOW link gateway's (aow-linkd, docs/PLAN_VT.md section 2). Its switch acts at once through
-// /api/linkgateway (the service started or stopped), apart from Apply Changes.
+// /api/linkgateway (the service started or stopped), apart from Apply Changes. The gateway also
+// serves Proemion's Byte Command Protocol (port 30000, on by default): its switch and its clients
+// are in the gateway's card.
 // Dialogs are uiConfirm (/dialog.js): the browser's confirm() does nothing in an AgOpenWeb web card.
 
 #ifndef ISOBUS_PAGE_H
@@ -60,7 +62,10 @@ const char ISOBUS_PAGE[] PROGMEM = R"rawliteral(
             e.className = cls || '';
         }
 
+        let isoState = 'disabled';  // the built-in task controller's, for the two-task-controllers warning
+
         function showStatus(s) {
+            isoState = s.state;
             const st = STATE[s.state] || [s.state, ''];
             set('state', st[0], st[1]);
             set('bus', s.state === 'disabled' ? '-' : 'CAN' + s.channel + ' (' + s.interface + ')');
@@ -114,12 +119,20 @@ const char ISOBUS_PAGE[] PROGMEM = R"rawliteral(
             gwConnected = !!g.clientConnected;
             if (!g.running) {
                 set('gw_state', !g.installed ? 'Not installed on this unit' : g.enabled ? 'On, not answering yet' : 'Off', g.enabled ? 'warn' : 'idle');
-                ['gw_terminal', 'gw_listen', 'gw_channel', 'gw_bus', 'gw_frames', 'gw_dropped'].forEach(id => set(id, '-'));
+                ['gw_terminal', 'gw_listen', 'gw_proemion', 'gw_channel', 'gw_bus', 'gw_frames', 'gw_dropped'].forEach(id => set(id, '-'));
                 return;
             }
             set('gw_state', g.clientConnected ? 'Terminal connected' : 'Waiting for AgOpenWeb', g.clientConnected ? 'good' : 'warn');
             set('gw_terminal', g.clientConnected ? (g.client || 'unnamed') + ' (' + g.clientAddress + ')' : '-');
             set('gw_listen', (g.allNetworks ? 'Every network' : 'This unit only') + ', port ' + g.port, g.allNetworks ? 'warn' : '');
+            const pc = g.proemionClients || 0;
+            if (!g.proemionPort)
+                set('gw_proemion', g.proemion ? 'Not served (port 30000 in use)' : 'Off', g.proemion ? 'warn' : '');
+            else if (pc && isoState !== 'disabled')
+                set('gw_proemion', 'Port ' + g.proemionPort + ', ' + pc + (pc === 1 ? ' client' : ' clients') +
+                    '; the built-in task controller is on too', 'warn');
+            else
+                set('gw_proemion', 'Port ' + g.proemionPort + ', ' + (pc ? pc + (pc === 1 ? ' client' : ' clients') : 'no clients'), pc ? 'good' : '');
             const ch = g.channels && g.channels[0];
             set('gw_channel', ch ? ch.interface + (ch.bitrate ? ', ' + ch.bitrate / 1000 + ' kbit/s' : '') : '-');
             const bs = ch ? (BUSSTATE[ch.state] || [ch.state, '']) : ['-', ''];
@@ -159,6 +172,7 @@ const char ISOBUS_PAGE[] PROGMEM = R"rawliteral(
             name.value = g.name || '';
             name.placeholder = g.defaultName || '';
             document.getElementById('gw_network').checked = !!g.network;
+            document.getElementById('gw_proemion_on').checked = g.proemion !== false;
         }
 
         async function saveGateway() {
@@ -167,7 +181,8 @@ const char ISOBUS_PAGE[] PROGMEM = R"rawliteral(
             const msg = document.getElementById('gw_msg');
             msg.innerHTML = '<div class="status">Saving...</div>';
             fetch('/api/linkgateway', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: document.getElementById('gw_name').value.trim(), network: network }) })
+                body: JSON.stringify({ name: document.getElementById('gw_name').value.trim(), network: network,
+                    proemion: document.getElementById('gw_proemion_on').checked }) })
                 .then(r => r.json())
                 .then(d => {
                     if (d.status !== 'saved') throw new Error(d.message || 'not saved');
@@ -339,7 +354,7 @@ const char ISOBUS_PAGE[] PROGMEM = R"rawliteral(
                         The name tablets show when they look for gateways. Give each tractor its own, for example "Fendt 724" or "Sprayer cab".
                     </div>
                 </div>
-                <div class="toggle-container" style="border-bottom: none;">
+                <div class="toggle-container">
                     <div class="toggle-info">
                         <label for="gw_network" class="toggle-label">Tablets on the Network</label>
                         <div class="help-text">
@@ -351,6 +366,18 @@ const char ISOBUS_PAGE[] PROGMEM = R"rawliteral(
                         <span class="toggle-slider"></span>
                     </label>
                 </div>
+                <div class="toggle-container" style="border-bottom: none;">
+                    <div class="toggle-info">
+                        <label for="gw_proemion_on" class="toggle-label">Proemion Port</label>
+                        <div class="help-text">
+                            Also serves the bus on port 30000 in Proemion's CANlink protocol, for programs that speak it, such as AOG-TaskController (connect to this unit's address). Reached from the network only with Tablets on the Network on. Don't run a second task controller while the built-in one is on.
+                        </div>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="gw_proemion_on">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
                 <button type="button" class="touch-button" onclick="saveGateway()">Save Gateway Settings</button>
             </div>
             <div id="gw_msg"></div>
@@ -358,6 +385,7 @@ const char ISOBUS_PAGE[] PROGMEM = R"rawliteral(
             <div class="row"><span>Announced as</span><span id="gw_announced">-</span></div>
             <div class="row"><span>Terminal</span><span id="gw_terminal">-</span></div>
             <div class="row"><span>Listening on</span><span id="gw_listen">-</span></div>
+            <div class="row"><span>Proemion</span><span id="gw_proemion">-</span></div>
             <div class="row"><span>Channel</span><span id="gw_channel">-</span></div>
             <div class="row"><span>Bus</span><span id="gw_bus">-</span></div>
             <div class="row"><span>Frames</span><span id="gw_frames">-</span></div>

@@ -41,7 +41,8 @@ struct Backend {
     // Its settings on the ISOBUS page: the name it gives itself (its HELLO and its announcement on
     // the network; empty: the default) and whether tablets on the network may connect (it listens
     // beyond loopback, and announces itself by DNS-SD while it is on). Saving restarts it if it runs.
-    struct LinkGatewaySettings { std::string name; bool network = false; };
+    // proemion: the gateway also serves Proemion's Byte Command Protocol (TCP 30000), on by default.
+    struct LinkGatewaySettings { std::string name; bool network = false; bool proemion = true; };
     virtual LinkGatewaySettings linkGatewaySettings() { return {}; }
     virtual std::string linkGatewayDefaultName() { return ""; }
     virtual bool linkGatewayAnnounced() { return false; }

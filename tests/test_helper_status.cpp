@@ -14,13 +14,14 @@ int main() {
     // As aow-linkd sends it (SharpIsoTerm gateway/linux, --status), with a terminal connected.
     const std::string report =
         R"({"gateway":"aow-linkd","version":"0.2.30","name":"AOW HAT aowhat","listen":"0.0.0.0","port":2323,)"
-        R"("connections":3,"monitors":1,"client":{"name":"isoshim bench on macOS 26.6.2","address":"192.168.4.227",)"
+        R"("connections":3,"monitors":1,"proemionPort":30000,"proemionClients":2,"client":{"name":"isoshim bench on macOS 26.6.2","address":"192.168.4.227",)"
         R"("toClient":24439,"toBus":314,"txDropped":2,"rxDropped":16909060},"channels":[)"
         R"({"interface":"hatcan2","bitrate":250000,"state":0,"txErrors":0,"rxErrors":0},)"
         R"({"interface":"hatcan3","bitrate":0,"state":3,"txErrors":255,"rxErrors":7}]})";
     LinkGateway d;
     CHECK(decodeLinkGateway(report.data(), report.size(), d));
     CHECK(d.clientConnected && d.allNetworks && d.port == 2323 && d.monitors == 1 && d.connections == 3);
+    CHECK(d.proemionPort == 30000 && d.proemionClients == 2);
     CHECK(d.toClient == 24439 && d.toBus == 314 && d.txDropped == 2 && d.rxDropped == 0x01020304);
     CHECK(!std::strcmp(d.client, "isoshim bench on macOS 26.6.2") && !std::strcmp(d.clientAddress, "192.168.4.227"));
     CHECK(d.channelCount == 2 && !std::strcmp(d.channels[0].interface, "hatcan2") && d.channels[0].bitrate == 250000);
@@ -37,7 +38,7 @@ int main() {
     const std::string idle = R"({"gateway":"aow-linkd","listen":"127.0.0.1","port":2323,"connections":0,)"
                              R"("monitors":0,"client":null,"channels":[]})";
     CHECK(decodeLinkGateway(idle.data(), idle.size(), d) && !d.clientConnected && !d.allNetworks && d.client[0] == 0 &&
-          d.toClient == 0 && d.channelCount == 0);
+          d.toClient == 0 && d.channelCount == 0 && d.proemionPort == 0 && d.proemionClients == 0);
 
     // A name too long for the field is cut, not overrun; channels past four are left out.
     std::string lng = R"({"gateway":"aow-linkd","client":{"name":")" + std::string(100, 'x') + R"("},"channels":[)";

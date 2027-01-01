@@ -115,7 +115,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   include(FetchContent)
   set(AOW_LINKD_VERSION "${AOW_VERSION}" CACHE STRING "" FORCE)
   FetchContent_Declare(sharpisoterm
-    URL https://github.com/chriskinal/SharpIsoTerm/archive/f40e89a69053a9bfe4f545f29a00a89d6cdb5489.tar.gz
+    URL https://github.com/chriskinal/SharpIsoTerm/archive/6c198a4141e1c6341cdb3877a2c1aa164961b926.tar.gz
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR gateway/linux)
   FetchContent_MakeAvailable(sharpisoterm)

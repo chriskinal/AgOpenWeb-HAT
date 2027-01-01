@@ -6,7 +6,8 @@
 // and its pages, and never acts on them; a helper not heard from for 3 s shows as not running.
 //
 // The AOW link gateway (aow-linkd, SharpIsoTerm's gateway/linux; docs/PLAN_VT.md section 2) sends
-// its --status report: one JSON object, "gateway":"aow-linkd" (SharpIsoTerm gateway/README.md).
+// its --status report: one JSON object, "gateway":"aow-linkd" (SharpIsoTerm gateway/README.md),
+// with its Proemion Byte Command Protocol port and clients since SharpIsoTerm 0.1.6.
 // The task controller's own status (aow-tcd) will come on the same port.
 #pragma once
 
@@ -26,6 +27,8 @@ struct LinkGateway {
     uint16_t port = 0;
     uint8_t monitors = 0;
     uint32_t connections = 0;      // control clients taken since the gateway started
+    uint16_t proemionPort = 0;     // the Byte Command Protocol's port, 0: not served
+    uint8_t proemionClients = 0;   // its clients connected now
     // The connected control client's, since it connected (0 with none).
     uint32_t toClient = 0, toBus = 0, txDropped = 0, rxDropped = 0;
     char client[48] = {};          // its name, from its HELLO

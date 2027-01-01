@@ -101,6 +101,7 @@ void linkGatewayJson(Backend& b, JsonObject o) {
     o["name"] = s.name;
     o["defaultName"] = b.linkGatewayDefaultName();
     o["network"] = s.network;
+    o["proemion"] = s.proemion;
     o["announced"] = b.linkGatewayAnnounced();
     o["running"] = b.linkGateway(g);
     if (!o["running"]) return;
@@ -111,6 +112,8 @@ void linkGatewayJson(Backend& b, JsonObject o) {
     o["clientAddress"] = std::string(g.clientAddress);
     o["monitors"] = g.monitors;
     o["connections"] = g.connections;
+    o["proemionPort"] = g.proemionPort;  // 0: not served (switched off, or its port was taken)
+    o["proemionClients"] = g.proemionClients;
     o["framesToClient"] = g.toClient;
     o["framesToBus"] = g.toBus;
     o["txDropped"] = g.txDropped;
@@ -430,7 +433,8 @@ Response isobus(Backend& b, const Request& r) {
 }
 
 // The AOW link gateway on the ISOBUS page: its switch, {"enabled": true|false}, acting at once; or
-// its settings, {"name": "...", "network": true|false}, saved and taken by a restart if it runs.
+// its settings, {"name": "...", "network": true|false, "proemion": true|false}, saved and taken by a
+// restart if it runs (proemion left out: kept as it is).
 Response linkGatewaySwitch(Backend& b, const Request& r) {
     if (r.method != "POST") return methodNotAllowed();
     JsonDocument doc;
@@ -444,6 +448,8 @@ Response linkGatewaySwitch(Backend& b, const Request& r) {
         Backend::LinkGatewaySettings s;
         s.name = doc["name"].as<std::string>();
         s.network = doc["network"].as<bool>();
+        if (!doc["proemion"].isNull() && !doc["proemion"].is<bool>()) return invalidJson();
+        s.proemion = doc["proemion"].is<bool>() ? doc["proemion"].as<bool>() : b.linkGatewaySettings().proemion;
         if (!b.setLinkGatewaySettings(s, err)) {
             JsonDocument reply;
             reply["status"] = "error";

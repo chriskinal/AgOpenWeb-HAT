@@ -205,6 +205,8 @@ ENV
 # network connect: that writes network=1 to /etc/aow-hat/linkd.conf, the same as "--listen 0.0.0.0"
 # here. Anyone who can reach port 2323 can then put frames on the implement's bus, so only on a
 # network that is the user's own. An option here wins over linkd.conf.
+# It also serves Proemion's Byte Command Protocol on port 30000, on the same address; the ISOBUS
+# page switches it off (proemion=0 in linkd.conf), as does "--proemion-port 0" here.
 # "--can IF" if the ISOBUS channel is not CAN2 (hatcan2).
 AOW_LINKD_OPTS=
 ENV

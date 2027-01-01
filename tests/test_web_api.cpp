@@ -222,10 +222,22 @@ int main() {
     d = parse(request(s, port, "GET /api/status HTTP/1.1\r\n\r\n"));
     CHECK(d["linkGateway"]["name"] == "" && d["linkGateway"]["defaultName"] == "AOW HAT agopenweb");
     CHECK(d["linkGateway"]["network"] == false && d["linkGateway"]["announced"] == false);
+    CHECK(d["linkGateway"]["proemion"] == true);  // the Proemion port: on by default
     CHECK(parse(post(s, port, "/api/linkgateway", R"({"name":"Sprayer cab","network":true})"))["status"] == "saved");
     CHECK(b.linkSettingsSaved == 1 && b.linkSettings.name == "Sprayer cab" && b.linkSettings.network && b.linkSwitches == 2);
+    CHECK(b.linkSettings.proemion);  // left out: kept
+    CHECK(parse(post(s, port, "/api/linkgateway", R"({"name":"Sprayer cab","network":true,"proemion":false})"))["status"] == "saved");
+    CHECK(b.linkSettingsSaved == 2 && !b.linkSettings.proemion);
+    CHECK(parse(post(s, port, "/api/linkgateway", R"({"name":"Sprayer cab","network":true})"))["status"] == "saved");
+    CHECK(b.linkSettingsSaved == 3 && !b.linkSettings.proemion);  // still off
+    d = parse(request(s, port, "GET /api/status HTTP/1.1\r\n\r\n"));
+    CHECK(d["linkGateway"]["proemion"] == false);
+    r0 = post(s, port, "/api/linkgateway", R"({"name":"Sprayer cab","network":true,"proemion":"yes"})");
+    CHECK(r0.find(" 400 ") != std::string::npos && b.linkSettingsSaved == 3);
+    CHECK(parse(post(s, port, "/api/linkgateway", R"({"name":"Sprayer cab","network":true,"proemion":true})"))["status"] == "saved");
+    CHECK(b.linkSettingsSaved == 4 && b.linkSettings.proemion);
     r0 = post(s, port, "/api/linkgateway", R"({"name":"Sprayer cab"})");  // half of it
-    CHECK(r0.find(" 400 ") != std::string::npos && b.linkSettingsSaved == 1);
+    CHECK(r0.find(" 400 ") != std::string::npos && b.linkSettingsSaved == 4);
     r0 = post(s, port, "/api/linkgateway", R"({"name":")" + std::string(64, 'x') + R"(","network":true})");
     CHECK(r0.find(" 400 ") != std::string::npos && parse(r0)["message"] == "The name is too long (at most 63 characters)");
     b.linkEnabled = true;
@@ -237,6 +249,8 @@ int main() {
     b.link.clientConnected = true;
     b.link.port = 2323;
     b.link.toClient = 24439;
+    b.link.proemionPort = 30000;
+    b.link.proemionClients = 1;
     std::snprintf(b.link.client, sizeof b.link.client, "AgOpenWeb");
     std::snprintf(b.link.clientAddress, sizeof b.link.clientAddress, "127.0.0.1");
     b.link.channelCount = 1;
@@ -247,6 +261,7 @@ int main() {
     CHECK(d["linkGateway"]["running"] == true && d["linkGateway"]["clientConnected"] == true);
     CHECK(d["linkGateway"]["client"] == "AgOpenWeb" && d["linkGateway"]["clientAddress"] == "127.0.0.1");
     CHECK(d["linkGateway"]["port"] == 2323 && d["linkGateway"]["allNetworks"] == false && d["linkGateway"]["framesToClient"] == 24439);
+    CHECK(d["linkGateway"]["proemionPort"] == 30000 && d["linkGateway"]["proemionClients"] == 1);
     CHECK(d["linkGateway"]["channels"].size() == 1 && d["linkGateway"]["channels"][0]["interface"] == "hatcan2");
     CHECK(d["linkGateway"]["channels"][0]["state"] == "error passive" && d["linkGateway"]["channels"][0]["bitrate"] == 250000);
 
